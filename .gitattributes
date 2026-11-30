@@ -1,0 +1,4 @@
+# Gli script vengono eseguiti su Fedora: forza sempre LF, anche quando il repo
+# viene clonato/editato da Windows (dove risiede questo working directory).
+*.sh text eol=lf
+*.conf text eol=lf

@@ -1,0 +1,12 @@
+# File locali salvati (pagine HTML di riferimento, non fanno parte della guida pubblicata)
+*.html
+*_files/
+
+# Chiavi/segreti che potrebbero finire per errore nella cartella
+*.pem
+*.key
+u2f_keys
+*.rpm
+
+# Appunti di lavoro locali (analisi, prove), non parte della guida
+notes/

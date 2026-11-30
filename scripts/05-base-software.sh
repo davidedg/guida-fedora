@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Sezione 5: software di base. Strumenti da terminale, Yakuake, KeePassXC, Krusader con i
+# programmi che i suoi plugin richiamano, e il browser. Il browser arriva dal repository
+# ufficiale del vendor ("browser-origin"), non da Flatpak, per DRM/estensioni/accelerazione
+# GPU senza limiti di sandboxing.
+# Variabili: BROWSER = brave (default) | chrome | none (resta solo Firefox).
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")"
+source lib/common.sh
+require_root
+
+# Browser da installare: brave | chrome | none (Firefox nativo c'è già)
+BROWSER="${BROWSER:-brave}"
+
+info "Strumenti di base: mc, htop, Yakuake, Kate, KeePassXC"
+dnf install -y mc htop yakuake kate keepassxc
+
+# Krusader richiama programmi esterni: kompare (confronto file), krename (rinomina multipla),
+# plocate (ricerca con locate), e per gli archivi arj, dpkg (.deb), lhasa (.lha/.lzh),
+# xz-lzma-compat (.lzma), unrar (estrazione .rar, wrapper di unrar-free). Restano
+# disabilitati rar (proprietario, solo RPM Fusion nonfree) e unace (non in Fedora).
+# Verifica: Krusader → Settings → Configure Krusader → Dependencies.
+info "Krusader e programmi per i suoi plugin"
+dnf install -y krusader kompare krename plocate arj dpkg lhasa xz-lzma-compat unrar
+
+case "$BROWSER" in
+  brave)
+    info "Aggiungo il repo ufficiale Brave e installo"
+    curl -fsS https://dl.brave.com/install.sh | sh
+    ;;
+  chrome)
+    info "Aggiungo il repo ufficiale Google Chrome e installo"
+    dnf install -y fedora-workstation-repositories
+    # setopt (dnf5) abilita solo questo repo. "fedora-third-party disable" di §6 lo
+    # spegnerebbe: 06-repos-codecs.sh lo riaccende se Chrome è installato.
+    dnf config-manager setopt google-chrome.enabled=1
+    dnf install -y google-chrome-stable
+    ;;
+  none)
+    info "Nessun browser aggiuntivo: Firefox nativo Fedora resta quello di default."
+    ;;
+  *)
+    die "BROWSER='$BROWSER' non riconosciuto (usa brave, chrome o none)"
+    ;;
+esac
+
+ok "Software di base installato (BROWSER=$BROWSER)"

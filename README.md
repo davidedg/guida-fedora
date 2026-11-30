@@ -1,0 +1,1173 @@
+# Fedora 45 KDE Plasma — Guida Setup Gaming + Workstation
+
+Guida personale di riferimento per un'unica macchina usata sia per **gaming** che per **lavoro/sviluppo/browsing**. L'obiettivo è non dimenticare mai una configurazione, poter ricostruire il sistema da zero in modo affidabile e sapere *perché* ogni scelta è stata fatta.
+
+> Questo documento è adattato/ispirato, nella struttura e nel formato, da [26zl/fedora-kde-setup](https://github.com/26zl/fedora-kde-setup) e, per la parte filesystem, da [SysGuides/sysguides-snapper-fedora](https://github.com/SysGuides/sysguides-snapper-fedora) e dalla relativa [guida con `/boot` dentro Btrfs](https://sysguides.com/fedora-44-full-disk-encryption-with-btrfs-snapshot-and-rollback-support) (scritta per Fedora 44, valida anche per la 45; qui ripresa **senza** la parte di cifratura). Tutte le fonti sono elencate in fondo.
+
+**Come si usano gli script.** Si lanciano sempre con `sudo bash scripts/NN-nome.sh`, e le scelte si passano come variabili prima di `bash` (`sudo VAR=valore bash scripts/…`). Ogni script:
+
+- con `--help` stampa cosa fa e quali variabili accetta, ed esce senza toccare nulla (`bash scripts/09-btrfs-snapper.sh --help`);
+- lascia traccia nel journal, con il proprio nome e l'utente che l'ha lanciato: `journalctl -t fedora-guide` mostra quali script sono girati, quando e con che esito (`-p warning` per i soli avvisi ed errori);
+- usa i colori solo su un terminale: con `NO_COLOR=1`, o salvando l'output su file, le righe restano leggibili.
+
+## Hardware
+
+| Componente | Modello |
+|---|---|
+| CPU | AMD Ryzen 9 5900X |
+| RAM | 64 GB |
+| GPU | MSI GeForce RTX 5080 |
+| Scheda madre | Gigabyte X570 AORUS ELITE |
+| Monitor | Philips Evnia 49" OLED, 240Hz |
+| Storage Windows | Samsung 990 Pro 2TB NVMe — **dual boot, NON toccare** |
+| Storage Fedora | Samsung 9100 Pro 8TB NVMe |
+| Tastiera | Corsair K95 RGB Platinum |
+| Mouse | Logitech MX Master 3S |
+| Cuffie | SteelSeries Arctis Nova Pro Wireless |
+| Webcam | Logitech HD Pro Webcam C920 |
+| Stampante/Scanner | HP OfficeJet 6500A AIO |
+| UPS | CyberPower |
+| Controller | Xbox (cablato) |
+
+
+---
+
+## Indice
+
+- [1. Pianificazione Pre-Installazione](#1-pianificazione-pre-installazione)
+- [2. Installazione di Fedora 45 KDE Plasma](#2-installazione-di-fedora-45-kde-plasma)
+- [3. Primo Avvio: DNF, Hostname e Aggiornamento](#3-primo-avvio-dnf-hostname-e-aggiornamento)
+- [4. Impostazioni Internazionali](#4-impostazioni-internazionali)
+- [5. Software di Base](#5-software-di-base)
+- [6. Repository e Codec Multimediali (negativo17)](#6-repository-e-codec-multimediali-negativo17)
+- [7. Secure Boot: Chiave MOK](#7-secure-boot-chiave-mok)
+- [8. Sicurezza: YubiKey, Firewall](#8-sicurezza-yubikey-firewall)
+- [9. Snapshot: Snapper + grub-btrfs + Btrfs Assistant](#9-snapshot-snapper--grub-btrfs--btrfs-assistant)
+- [10. Driver GPU NVIDIA (RTX 5080)](#10-driver-gpu-nvidia-rtx-5080)
+- [11. Kernel Gaming: CachyOS](#11-kernel-gaming-cachyos)
+- [12. Monitor: Profilo Colore ICC, HDR, VRR](#12-monitor-profilo-colore-icc-hdr-vrr)
+- [13. Periferiche](#13-periferiche)
+- [14. Virtualizzazione](#14-virtualizzazione)
+- [15. Backup](#15-backup)
+- [16. Applicativi di Produttività](#16-applicativi-di-produttività)
+- [17. KDE: Servizi di Sessione](#17-kde-servizi-di-sessione)
+- [50. Gaming](#50-gaming)
+- [99. Checklist di Verifica Finale](#99-checklist-di-verifica-finale)
+- [Fonti e Crediti](#fonti-e-crediti)
+
+---
+
+## 1. Pianificazione Pre-Installazione
+
+### 1.1 Principio di sicurezza: il disco Windows non si tocca
+
+Prima ancora di avviare l'installer, se è fisicamente pratico **scollega l'alimentazione/cavo dati del Samsung 990 Pro** (disco Windows) finché Fedora non è installato e GRUB non è stato scritto. Elimina *ogni* rischio di selezionare il disco sbagliato in Anaconda o di sovrascrivere l'ESP di Windows. Se il disco non è facilmente scollegabile (es. M.2 sotto dissipatore), in Anaconda:
+
+- disco di destinazione: seleziona **esclusivamente** il Samsung 9100 Pro 8TB;
+- modalità **Usa l'intero disco** (§2.2, passo 5): agisce solo sui dischi selezionati, e applica lo schema preparato da `02a` (§1.2);
+- nel riepilogo, prima di confermare, non deve comparire alcuna modifica al 990 Pro.
+
+**Prima di installare, in Windows** (PowerShell come amministratore):
+
+```powershell
+reg add "HKLM\System\CurrentControlSet\Control\TimeZoneInformation" /v RealTimeIsUniversal /d 1 /t REG_DWORD /f
+powercfg /h off
+```
+
+- **Orologio in UTC.** I due sistemi leggono lo stesso orologio hardware: Fedora lo tiene in UTC, Windows di default in ora locale. Senza la chiave di registro, passando da uno all'altro l'ora risulterebbe sfalsata di una o due ore. Dopo il comando, in Windows: Impostazioni → Data e ora → *Imposta automaticamente l'ora*. Su Fedora non serve nulla: l'installer sceglie UTC, perché il disco Windows non è visibile. Verifica, dopo l'installazione: `timedatectl` deve mostrare `RTC in local TZ: no`.
+- **Ibernazione e Avvio rapido spenti.** Con l'Avvio rapido (attivo di default) "Arresta il sistema" non spegne davvero Windows: ne iberna il kernel su disco, e lo stesso succede con l'ibernazione. Se nel frattempo si avvia Fedora, al ritorno Windows riprende uno stato non più coerente (orologio, periferiche USB), e i suoi dischi NTFS restano segnati come in uso. Su un desktop non servono: la sospensione in RAM resta disponibile.
+
+**Avviare Windows dopo l'installazione.** Fedora è la prima voce nell'ordine di avvio, e il suo menu di GRUB è nascosto e non elenca Windows. Windows si avvia dal menu di avvio del firmware (sulle schede Gigabyte di solito **F12** all'accensione) scegliendo *Windows Boot Manager*, oppure cambiando l'ordine di avvio nel BIOS. Non serve integrarlo in GRUB.
+
+### 1.2 Schema partizioni
+
+**Nessuna partizione `/boot` separata**: kernel e initramfs vivono nel subvolume Btrfs `root`, quindi ogni snapshot contiene sistema *e* kernel coerenti tra loro. Con una `/boot` separata, un rollback riporterebbe indietro `/lib/modules` ma non i kernel, lasciando nel menu GRUB kernel senza i moduli corrispondenti.
+
+**Nessuna cifratura del disco (niente LUKS).** Con `/boot` dentro un volume cifrato toccherebbe a GRUB sbloccarlo, e GRUB supporta solo LUKS2 con PBKDF2: ogni avvio costerebbe circa 10 secondi di attesa dopo la passphrase. Scelta consapevole: chi ha accesso fisico al disco ne legge il contenuto. GRUB legge Btrfs direttamente, quindi l'avvio non chiede nulla.
+
+Anaconda di default crea sempre una `/boot` separata: lo script `02a` (§2) lo impedisce solo nella sessione live, senza modificare la ISO.
+
+| Partizione | Dimensione | Filesystem | Mount point | Note |
+|---|---|---|---|---|
+| `nvme1n1p1` | ~600 MiB (default dell'installer) | vfat | `/boot/efi` | ESP dedicata al disco Fedora (shim/GRUB firmati) |
+| `nvme1n1p2` | resto (~8 TB) | Btrfs | *(subvolumi, vedi 1.3)* | `/boot` inclusa nel subvolume `root` |
+
+> I nomi `nvme1n1`/`nvme0n1` possono scambiarsi tra un avvio e l'altro: nell'installer identifica il disco dal **modello** (Samsung 9100 Pro 8TB), non dal nome del device (`lsblk -d -o NAME,SIZE,MODEL`).
+
+### 1.3 Layout subvolumi Btrfs
+
+Basato sul layout ufficiale SysGuides per Fedora 44, con l'aggiunta dei subvolumi per i dati giochi (`games`, `steam`, vedi 1.4) e l'adattamento KDE (`plasmalogin` al posto di `gdm`). Tutti i subvolumi tranne quelli dei giochi sono creati in automatico dall'installer tramite il drop-in [`configs/anaconda/99-fedora-guide.conf`](configs/anaconda/99-fedora-guide.conf) (§2).
+
+| Subvolume | Mount point | Escluso da Snapper? | Motivo |
+|---|---|---|---|
+| `root` | `/` (inclusa `/boot`) | No — è l'oggetto delle snapshot | Sistema + kernel, rollback completo |
+| `home` | `/home` | No — config Snapper dedicata | Dati utente |
+| `games` | `/home/<utente>/Games` | **Sì** (livello top, fuori da `home`) | Librerie Heroic/Lutris/Bottles/Faugus — creato dopo il primo avvio (§9), con `chattr +C` |
+| `steam` | `/home/<utente>/.local/share/Steam/steamapps` | **Sì** (livello top, fuori da `home`) | Libreria predefinita di Steam — creato dopo il primo avvio (§9), con `chattr +C` |
+| `opt` | `/opt` | Segue root | Software di terze parti |
+| `cache` | `/var/cache` | Sì | Cache pacchetti, non ha senso versionarla |
+| `log` | `/var/log` | Sì | Preservata tra i rollback per diagnosi, ma non snapshottata |
+| `spool` | `/var/spool` | Sì | Coda di stampa (HP 6500A incluso) |
+| `tmp` | `/var/tmp` | Sì | Temporanei |
+| `containers` | `/var/lib/containers` | Sì | Dati Podman/container, cambiano di continuo |
+| `flatpak` | `/var/lib/flatpak` | Sì | Evita bloat delle snapshot dalle app Flatpak |
+| `plasmalogin` | `/var/lib/plasmalogin` | Sì | Equivalente KDE di `/var/lib/gdm` (GNOME) |
+| `libvirt` | `/var/lib/libvirt` | Sì | Dischi VM isolati dal rollback di sistema (§14) |
+| `swap` | `/var/swap` | **Sì** (livello top) | **Opzionale**: swapfile su disco, creato dopo il primo avvio (§2.4) |
+
+`/var/lib/machines` non va creato a mano: se è installato `systemd-container` (systemd-nspawn, machinectl), lo crea `systemd-tmpfiles` al boot come subvolume **annidato** in `root` (regola `Q` di `systemd-nspawn.conf`), quindi è già escluso dalle snapshot. Dopo un rollback ricompare come semplice directory vuota (tmpfiles non converte un percorso già esistente), irrilevante se non usi container nspawn. Verifica: `rpm -q systemd-container`.
+
+> I nomi dei subvolumi li assegna l'installer: `root` e `home` sono garantiti, per gli altri il nome può essere derivato dal percorso. Non conta per Snapper né per `fstab` (che li monta per nome, qualunque esso sia): verificali con `sudo btrfs subvolume list /` (§2.3).
+
+### 1.4 Perché i giochi non vengono né snapshottati né backuppati
+
+Le librerie giochi sono voluminose, cambiano di continuo (patch, shader cache, DLC) e sono banalmente reinstallabili da Steam/Epic/GOG. Includerle negli snapshot Btrfs gonfierebbe inutilmente lo spazio occupato dalle snapshot e allungherebbe i backup.
+
+**Modello: un subvolume a livello top per ogni percorso, montato solo in home.** Ogni cartella dati dei giochi è un subvolume fratello di `root` e `home` (non annidato), montato via `fstab` **esclusivamente** nel percorso in cui l'app lo cerca già:
+
+- **Nessuna configurazione da cambiare** in Steam, Heroic, Flatpak, ecc.: i percorsi restano quelli predefiniti, dentro la home (accessibili anche ai Flatpak con accesso alla home).
+- **Fuori dagli snapshot**: non sta dentro `home`, quindi uno snapshot di `home` contiene solo la cartella vuota del mount point. A differenza di un subvolume annidato, non impedisce di eliminare o sostituire `home` quando la si ripristina da uno snapshot.
+- **Un solo percorso per file**: niente mount doppio (es. `/games` + `~/Games`), che con SELinux farebbe alternare le etichette a ogni `restorecon` a seconda del percorso usato. Qui `restorecon` assegna sempre le etichette della home.
+- **Niente bind mount di sottocartelle** di un unico subvolume: richiederebbero di montarlo anche altrove, tornando al doppio percorso.
+
+I subvolumi non li crea l'installer perché l'utente KDE nasce solo al primo avvio (plasma-setup): un mount point in `/home/<utente>` creato prima rovinerebbe permessi e skeleton della home. Li crea `09-btrfs-snapper.sh` (§9) dalla lista `HOME_SUBVOLS` in [`scripts/lib/common.sh`](scripts/lib/common.sh) (coppie `subvolume:percorso`, attualmente `games:Games` e `steam:.local/share/Steam/steamapps`): per isolare un'altra cartella basta aggiungere una coppia e rilanciare lo script, con la cartella vuota o non ancora esistente (se contiene dati, spostali fuori prima e ricopiali dopo). Tutti hanno `chattr +C` (nessun copy-on-write: disattiva anche compressione e checksum su quei file).
+
+> **Salvataggi Proton:** `steamapps/compatdata` contiene i prefissi Wine dei giochi, e con essi i salvataggi dei giochi senza Steam Cloud. Restano fuori da snapshot e backup come il resto della libreria: se un gioco non usa Steam Cloud, salvali a parte.
+
+I backup che lavorano per percorso (Veeam, restic) non rispettano i confini dei subvolumi come fa Snapper: i percorsi di `HOME_SUBVOLS` vanno esclusi esplicitamente (§15).
+
+---
+
+## 2. Installazione di Fedora 45 KDE Plasma
+
+**Secure Boot resta attivo per tutta l'installazione.** Shim, GRUB e kernel Fedora sono firmati con chiavi già presenti nel firmware. Ciò che Fedora non firma (moduli NVIDIA compilati da DKMS, kernel CachyOS) viene firmato con una **chiave MOK personale**: lo script `02b` la crea prima del primo riavvio e il firmware la registra alla prima accensione. È lo stesso meccanismo che usa Bazzite (§7).
+
+**Il layout dei subvolumi non si crea a mano.** Il kickstart non è utilizzabile: sulle ISO live Anaconda lo ignora esplicitamente ("Kickstart is not supported on Live ISO installs"). Lo script `02a` installa invece nella sessione live un *drop-in* di configurazione Anaconda ([`configs/anaconda/99-fedora-guide.conf`](configs/anaconda/99-fedora-guide.conf)) che cambia il template del partizionamento automatico. "Usa l'intero disco" produce così direttamente il layout di §1.2/§1.3, già con compressione `zstd:1`. La ISO non viene modificata: tutto vive nella RAM del live.
+
+### 2.1 Preparazione
+
+1. **Firmware UEFI** (Gigabyte X570): Secure Boot **attivo** in modalità **Standard** (chiavi di fabbrica: includono la CA Microsoft di terze parti che firma shim), CSM disattivato.
+2. Scarica la ISO **Fedora 45 KDE Plasma Desktop** e scrivila con **Rufus in modalità ISO** (non DD). In questa modalità la chiavetta è una normale partizione FAT32 con i file della ISO estratti, quindi resta scrivibile da Windows.
+3. Copia questo repository (cartella `Fedora-Guide`) nella radice della stessa chiavetta. Non serve una seconda chiavetta. Il repo contiene due **submodule** in `vendor/` (grub-btrfs e gli hook Snapper di SysGuides, §9): vanno scaricati insieme al resto, altrimenti lo script 09 si ferma. Da Windows, con Git:
+
+   ```powershell
+   git clone --recurse-submodules <url-del-repo> Fedora-Guide
+   # repo già clonato senza submodule:
+   git -C Fedora-Guide submodule update --init
+   ```
+
+   Controllo: `vendor\grub-btrfs` e `vendor\sysguides-snapper-fedora` non devono essere vuote. Lo *Scarica ZIP* di GitHub **non** include i submodule.
+   - *Alternativa:* Fedora Media Writer (o Rufus in modalità DD) scrive un'immagine ISO in sola lettura, che non può ospitare altri file. In quel caso copia il repo su una **seconda chiavetta** FAT32/exFAT, oppure scaricalo direttamente nel live (`git clone` o `curl`) quando sarà pubblicato.
+
+### 2.2 Installazione
+
+4. Avvia dal USB in modalità UEFI. Nel live apri Konsole e lancia, dalla cartella del repo:
+
+   ```bash
+   cd /run/initramfs/live/Fedora-Guide     # chiavetta di avvio (Rufus, modalità ISO)
+   # cd /run/media/liveuser/<CHIAVETTA>/Fedora-Guide   # se usi una seconda chiavetta
+   sudo bash scripts/02a-live-prepare-installer.sh
+   ```
+
+   Il live monta la chiavetta di avvio in `/run/initramfs/live` in sola lettura: va bene così, perché gli script leggono dal repo e non ci scrivono. Se il percorso non esiste, trovalo con `findmnt -o TARGET,SOURCE,FSTYPE | grep -i vfat`. Gli script vanno lanciati con `bash` esplicito perché FAT/exFAT non conserva il bit eseguibile. Se l'installer era già aperto, chiudilo prima: legge la configurazione solo all'avvio.
+5. Avvia l'installer (**Install to Hard Drive**):
+   - disco di destinazione: **solo** il Samsung 9100 Pro 8TB (§1.1);
+   - modalità: **Usa l'intero disco**;
+   - cifratura: lasciala **disattivata** (§1.2);
+   - nel riepilogo verifica che compaiano ESP vfat + **una** partizione Btrfs, **nessuna `/boot`**, e nessuna modifica al 990 Pro.
+6. Avvia l'installazione e attendi la fine. **Non riavviare.**
+7. Sempre nel live, finalizza il sistema installato (ancora montato in `/mnt/sysroot`):
+
+   ```bash
+   sudo bash scripts/02b-live-finalize-install.sh
+   ```
+
+   Lo script crea la chiave MOK e la mette in coda per la registrazione (§7). Ti chiederà una **password temporanea MOK**, che servirà una sola volta al passo 8. Usa **solo cifre**: MokManager legge la tastiera con il layout US, e con la tastiera italiana lettere e simboli finirebbero su tasti diversi.
+8. Riavvia. Al primo avvio:
+   - compare la schermata blu **MokManager**: *Enroll MOK* → *Continue* → *Yes* → password temporanea → *Reboot*. Se la salti o scade il timeout, vedi §7;
+   - GRUB avvia Fedora direttamente; plasma-setup crea l'utente.
+   - Welcome Center, pagina "Enable Third Party Repositories": **non** premere il pulsante, solo *Next*. Attiverebbe i repo RPM Fusion per NVIDIA e Steam, incompatibili con negativo17 (§6). Se premuto per errore, lo script `06` li rispegne.
+
+### 2.3 Verifica post-installazione
+
+```bash
+sudo btrfs filesystem show /
+lsblk -p -o NAME,SIZE,FSTYPE,MOUNTPOINTS
+sudo btrfs subvolume list /
+grep btrfs /etc/fstab        # ogni riga deve contenere compress=zstd:1
+findmnt /boot                # nessun output = /boot sta nel subvolume root (corretto)
+mokutil --sb-state           # atteso: SecureBoot enabled
+```
+
+La compressione la applica l'installer (partizionamento automatico + `btrfs_compression` nel drop-in), quindi non serve più modificare `fstab` a mano. Se per qualche motivo mancasse:
+
+```bash
+sudo sed -i.bkp '/ btrfs / s/subvol=[^ ,]*/&,compress=zstd:1/' /etc/fstab
+sudo reboot
+```
+
+### 2.4 Swap su disco (opzionale)
+
+Fedora usa come swap solo **zram**: un dispositivo compresso che sta in RAM (8 GB, `swapon --show` → `/dev/zram0`). Con 64 GB di RAM basta quasi sempre. Uno swap su disco serve solo come valvola di sfogo quando zram si riempie: VM grandi, modelli LLM in RAM, compilazioni pesanti. Senza, in quei casi interviene `systemd-oomd` e chiude i processi.
+
+Su Btrfs lo swap su file si può fare, con due vincoli: il file dev'essere senza copy-on-write e senza compressione, e il subvolume che lo contiene **non può essere snapshottato** finché lo swap è attivo. Per questo lo script crea un subvolume dedicato a livello top, come quelli dei giochi (§1.4), fuori da `root` e quindi da Snapper.
+
+```bash
+sudo bash scripts/02c-swap-subvolume.sh                  # swapfile da 16 GB
+sudo SWAP_SIZE=32G bash scripts/02c-swap-subvolume.sh    # altra dimensione
+swapon --show                                            # zram0 (PRIO 100) e /var/swap/swapfile (PRIO 10)
+```
+
+A differenza di `02a` e `02b`, questo script gira sul **sistema installato**, in qualsiasi momento dopo il primo avvio. In ordine:
+
+1. crea il subvolume `swap` a livello top e lo monta in `/var/swap` (riga in `fstab`, con copia di sicurezza `fstab.bkp.<data>`);
+2. crea `/var/swap/swapfile` con `btrfs filesystem mkswapfile`, che lo prepara già senza copy-on-write;
+3. gli assegna l'etichetta SELinux `swapfile_t` (`semanage fcontext`): nessun percorso la riceve da solo;
+4. aggiunge lo swapfile a `fstab` con priorità 10 e lo attiva.
+
+zram ha priorità 100, quindi il kernel usa prima zram e scrive sul disco solo quando zram è pieno. zswap resta spento (§11).
+
+- **Non abilita l'ibernazione**: è esclusa dal lockdown (§11), e questo swap non cambia nulla.
+- **Backup**: escludi `/var/swap` dai job che lavorano per percorso (§15).
+- **Manutenzione Btrfs**: con lo swapfile attivo non si possono fare `balance` né sostituzioni di disco sulle zone che occupa. Prima di quelle operazioni: `sudo swapoff /var/swap/swapfile`.
+- **Cambiare dimensione o toglierlo**: `sudo swapoff /var/swap/swapfile && sudo rm /var/swap/swapfile`, poi rilancia lo script con la nuova `SWAP_SIZE`. Per toglierlo del tutto cancella anche le due righe di `fstab` che citano `/var/swap`.
+
+Script: [`scripts/02a-live-prepare-installer.sh`](scripts/02a-live-prepare-installer.sh), [`scripts/02b-live-finalize-install.sh`](scripts/02b-live-finalize-install.sh), [`scripts/02c-swap-subvolume.sh`](scripts/02c-swap-subvolume.sh)
+
+---
+
+## 3. Primo Avvio: DNF, Hostname e Aggiornamento
+
+Prima lo script, poi l'aggiornamento completo, che ne beneficia già. Il riavvio finale serve anche a §10: il driver NVIDIA va installato con in esecuzione l'ultimo kernel installato.
+
+Lo script fa tre cose:
+
+- **Download paralleli di DNF:** `max_parallel_downloads=10` (il default di dnf5 è 3), scritto in un file a parte, `/etc/dnf/libdnf5.conf.d/90-custom-settings.conf`, senza modificare `dnf.conf`. Gli altri ritocchi che si trovano spesso in giro restano ai valori predefiniti: `fastestmirror` sceglie il mirror misurando solo la latenza, e la metalink di Fedora li ordina già; `defaultyes` è una preferenza personale.
+- **Hostname statico:** plasma-setup chiede un hostname al primo avvio ma **non lo salva** (verificato su F45, novembre 2026). `/etc/hostname` resta vuoto e il nome in uso cambia nel corso dell'avvio: prima è `fedora`, il default di systemd, poi NetworkManager lo sostituisce con quello del DNS inverso (`from address lookup`). Nel test era `localhost-live.<dominio>`, perché il router ricordava il nome della sessione live. Non c'è quindi un nome affidabile da copiare: se l'hostname statico manca, lo script lo chiede. Per non farlo chiedere: `sudo NEW_HOSTNAME=<nome> bash scripts/03-first-boot.sh`. Verifica: `hostnamectl` deve mostrare lo stesso nome in *Static hostname* e *Transient hostname*.
+- **Residui della live:** rimuove `anaconda-live`, che serve solo a lanciare l'installer dalla sessione live e resta installato dopo l'installazione (con la sua unica dipendenza, `python3-dbus-next`).
+
+```bash
+sudo bash scripts/03-first-boot.sh
+sudo dnf update -y
+sudo reboot
+```
+
+Script: [`scripts/03-first-boot.sh`](scripts/03-first-boot.sh)
+
+---
+
+## 4. Impostazioni Internazionali
+
+Lingua del sistema (inglese) e tastiera (italiana) si scelgono nell'installer e restano quelle. Mancano i **formati regionali**: valuta in euro, virgola decimale, carta A4, unità metriche, date giorno/mese/anno con orario a 24 ore. Di solito si impostano a mano in *System Settings → Region & Language*; lo script fa lo stesso, e in più li imposta a livello di sistema.
+
+```bash
+sudo bash scripts/04-locale.sh
+```
+
+| Cosa | Categorie | Locale | Risultato |
+|---|---|---|---|
+| Formati | `LC_NUMERIC`, `LC_MONETARY`, `LC_MEASUREMENT`, `LC_PAPER`, `LC_NAME`, `LC_ADDRESS`, `LC_TELEPHONE` | `it_IT.UTF-8` | `1.234,56`, €, metrico, A4 |
+| Date e ore | `LC_TIME` | `en_GB.UTF-8` | `Sat 14 Nov`, `14/11/2026`, 24 ore, settimana da lunedì |
+| Lingua | `LANG` | non toccata | menu e messaggi in inglese |
+
+Un locale è `lingua_PAESE`: la lingua decide i nomi (giorni, mesi), il paese le convenzioni. Per questo le date usano `en_GB` (inglese, Regno Unito): nomi in inglese ma ordine giorno/mese/anno e 24 ore, come in Italia. Con `en_US` sarebbero mese/giorno/anno con AM/PM; con `it_IT` anche `date` e `ls -l` scriverebbero `sab 14 nov`.
+
+Cosa fa lo script:
+
+1. Installa i `glibc-langpack-*` necessari (`it`; `en` c'è già): senza, il locale non esiste e `localectl` lo rifiuta.
+2. `localectl set-locale` con le otto categorie: finiscono in `/etc/locale.conf` e valgono per tutti gli utenti, anche fuori da Plasma (terminali, console).
+3. Scrive gli stessi valori in `~/.config/plasma-localerc` dell'utente, con `kwriteconfig6`: è il file di *Region & Language*. I programmi userebbero comunque i formati di sistema, ma quella pagina mostra solo ciò che trova nel suo file: senza, riporterebbe "Standard format for American English" su ogni riga.
+
+Valgono dal prossimo riavvio. Verifica:
+
+```bash
+localectl status
+locale currency_symbol     # €
+date                       # Sat 14 Nov 23:58:51 CET 2026
+```
+
+In *Region & Language* devono comparire gli esempi italiani da Numbers a Phone Numbers (`1000,01`, `24,00 €`, Metric, A4, `+39 …`), Time in inglese con data giorno/mese/anno e orario a 24 ore, Language American English. Due cose normali: le righe impostate non riportano più la dicitura "Standard format for …" (compare solo sui valori non impostati), e Numbers mostra `1000,01` senza punto perché per l'italiano Qt separa le migliaia solo da cinque cifre (`10.000`).
+
+Le due scelte sono variabili: `REGION_LOCALE` (formati) e `TIME_LOCALE` (date). Per avere anche le date in italiano: `sudo TIME_LOCALE=it_IT.UTF-8 bash scripts/04-locale.sh`.
+
+Script: [`scripts/04-locale.sh`](scripts/04-locale.sh)
+
+---
+
+## 5. Software di Base
+
+I programmi che servono subito, prima del resto della guida. Sono tutti pacchetti nativi dei repo Fedora, tranne il browser.
+
+```bash
+sudo bash scripts/05-base-software.sh
+```
+
+| Programma | Pacchetti | Note |
+|---|---|---|
+| Midnight Commander | `mc` | File manager da terminale |
+| htop | `htop` | Monitor dei processi |
+| Yakuake | `yakuake` | Terminale a discesa (F12) |
+| Kate | `kate` | Editor di testo avanzato |
+| KeePassXC | `keepassxc` | Gestore di password |
+| Krusader | `krusader`, più `kompare`, `krename`, `plocate`, `arj`, `dpkg`, `lhasa`, `xz-lzma-compat`, `unrar` | File manager a due pannelli. I pacchetti aggiuntivi sono i programmi esterni che richiama: confronto file (Kompare), rinomina multipla (KRename), ricerca con `locate`, archivi `.arj`, `.deb`, `.lha`, `.lzma` e l'estrazione dei `.rar`. `rar` (creazione, proprietario) e `unace` non sono in Fedora e restano disabilitati. Verifica in *Settings → Configure Krusader → Dependencies* |
+| Browser | Brave (default) o Chrome | Dal repo ufficiale del vendor, vedi sotto |
+
+`plocate` aggiorna il suo indice una volta al giorno (`plocate-updatedb.timer`, già attivo): per usarlo subito, `sudo updatedb`.
+
+**Browser.** "Browser-origin": si installa dal repository ufficiale del vendor invece che da Flatpak, per DRM (Widevine), estensioni e accelerazione GPU senza i limiti del sandboxing. Firefox è già nativo (rpm) su Fedora. Lo script aggiunge Brave dal suo repo ufficiale. Per cambiare: `sudo BROWSER=chrome bash scripts/05-base-software.sh` (valori: `brave`, `chrome`, `none`).
+
+Il repo `google-chrome` è uno dei repo di terze parti di Fedora che §6 disattiva: lo script di §6 lo lascia attivo se Chrome è installato.
+
+Script: [`scripts/05-base-software.sh`](scripts/05-base-software.sh)
+
+---
+
+## 6. Repository e Codec Multimediali (negativo17)
+
+Un solo repository esterno per codec, driver NVIDIA (§10) e Steam (§50): **`fedora-multimedia` di [negativo17](https://negativo17.org/multimedia/)**. Contiene anche tutto il set NVIDIA/CUDA e Steam, quindi i repo `fedora-nvidia` e `fedora-steam` dello stesso autore non servono.
+
+**RPM Fusion non si usa.** negativo17 dichiara: *"This repository is NOT compatible with RPMFusion"*, e i due pubblicano pacchetti con lo stesso nome (`ffmpeg`, `x264`, `gstreamer1-plugins-ugly`, `nvidia-settings`, `steam`…). Lato codec non si perde nulla: l'ffmpeg di negativo17 ha gli stessi encoder di quello di RPM Fusion (x264, x265, SVT-AV1, fdk-aac, `h264/hevc/av1_nvenc`), gli stessi hwaccel (`cuda`, `vaapi`, `vdpau`, `vulkan`) e gli stessi filtri CUDA (confronto su F45, novembre 2026).
+
+```bash
+sudo bash scripts/06-repos-codecs.sh
+```
+
+Cosa fa, in ordine:
+
+1. Si ferma se trova RPM Fusion installato.
+2. `fedora-third-party disable`: spegne in modo esplicito i repo di terze parti di Fedora (`rpmfusion-nonfree-nvidia-driver`, `rpmfusion-nonfree-steam`, `google-chrome`). Sono già spenti di default, ma il gruppo `kde-desktop` installa `fedora-workstation-repositories` e Plasma Welcome può proporre di attivarli: riporterebbero akmod e lo Steam di RPM Fusion. Flathub e il repo Cisco openh264 non vengono toccati.
+3. Importa la chiave negativo17, che non è in `distribution-gpg-keys`, **solo se l'impronta coincide** con quella fissata nello script (`0C5D 0F47 0484 AE2F C40A 9B65 97F3 0089 93E8 909B`, scade il 31/08/2029). Da Fedora 45 RPM rifiuta i pacchetti con firma non verificabile.
+4. Aggiunge `fedora-multimedia` con `excludepkgs=akmod-nvidia,kmod-nvidia,mesa*` (vedi tabella).
+5. `dnf upgrade`: gli obsoletes di negativo17 sostituiscono da soli `ffmpeg-free`, `libavcodec-free`, `gstreamer1-plugins-bad-free`, openh264 di Cisco, ecc. Poi installa `ffmpeg gstreamer1-plugins-bad gstreamer1-plugins-ugly gstreamer1-plugin-libav` e verifica che ffmpeg venga da negativo17, con x264, x265, fdk-aac e NVENC.
+
+| Esclusione | Perché |
+|---|---|
+| `akmod-nvidia`, `kmod-nvidia` | Il modulo NVIDIA deve arrivare solo da `dkms-nvidia` (§10). Senza esclusione, `dnf install nvidia-driver` sceglie akmod come provider di `nvidia-kmod` (`kmod-nvidia` è solo un metapacchetto che richiede akmod). |
+| `mesa*` | negativo17 ricompila Mesa con **Epoch 1**: la sua versione vincerebbe sempre, anche quando Fedora ne pubblica una più recente. Il confronto degli spec 26.2.6 mostra una sola differenza funzionale, `-Dvideo-codecs=all`: H.264, H.265 e VC-1 in hardware nei driver video di Mesa (VA-API e Vulkan Video per AMD, Intel e nouveau/NVK). Qui non serve: con il driver NVIDIA la decodifica e la codifica hardware passano da NVDEC/NVENC del driver (`nvidia-driver-cuda-libs`), non da Mesa (ffmpeg, mpv e OBS direttamente, i browser tramite VA-API con `libva-nvidia-driver`, §10), e il 5900X non ha grafica integrata. Con la Mesa di Fedora anche il fallback grafico (llvmpipe, §10.1) resta aggiornato. |
+
+> **Epoch 1 anche su altri pacchetti.** `libva`, `mpv`, `libheif`, `openh264`, `intel-mediasdk` e `xeve`/`xevd` restano quelli di negativo17 anche quando Fedora ne pubblica di più recenti: i loro aggiornamenti, anche di sicurezza, arrivano quando li ricompila negativo17. È il prezzo del repository unico. Per vederli: `rpm -qa --qf '%{epoch} %{name} %{vendor}\n' | grep negativo17`.
+
+Cosa resta fuori senza RPM Fusion (verificato su F45, novembre 2026):
+
+| Pacchetto RPM Fusion | Alternativa |
+|---|---|
+| `lpf-mscore-fonts` (font Microsoft) | Costruiti in locale dallo script di §16.0.2 |
+| `megasync` | Repo ufficiale MEGA (§15.3) |
+| `v4l2loopback` (camera virtuale di OBS) | Nessuna: non è né in Fedora né in negativo17 |
+| Emulatori (PCSX2, PPSSPP…), Kodi, Discord, Telegram | Flathub (§16.0.1) |
+| `vlc-plugins-freeworld`, `obs-studio-freeworld`, `audacity-freeworld` | Non servono: VLC, OBS e Audacity di Fedora usano l'ffmpeg di negativo17 (`libavcodec.so.63`), quindi hanno tutti i codec |
+
+> **Mai abilitare RPM Fusion**, né i repo `rpmfusion-nonfree-*` di Fedora (Plasma Welcome, Discover, `fedora-third-party enable`).
+
+**COPR limitati ai propri pacchetti.** I COPR delle sezioni successive (kernel CachyOS §11, periferiche §13) sono mantenuti da singole persone. Oggi nessuno pubblica pacchetti con lo stesso nome di uno Fedora (verificato a novembre 2026), ma potrebbe succedere in futuro, e `dnf upgrade` installerebbe la loro build al posto di quella Fedora senza chiedere. Per questo ogni script che aggiunge un COPR lo limita subito ai pacchetti che gli servono, con `includepkgs` (`repo_limit` in [`scripts/lib/common.sh`](scripts/lib/common.sh)). È la stessa logica dell'`excludepkgs` su negativo17, al contrario: si elenca ciò che si prende, non ciò che si esclude. Il limite sta in `/etc/dnf/repos.override.d` e resta anche se il `.repo` viene riscritto. Per vederli: `grep -r includepkgs /etc/dnf/repos.override.d`. Se un giorno un pacchetto richiedesse una nuova dipendenza dallo stesso COPR, dnf si fermerebbe con *nothing provides*: in quel caso si allarga l'elenco con `sudo dnf config-manager setopt '<id-repo>.includepkgs=…'`. I repository dei vendor (Brave, VS Code) non sono limitati: pubblicano solo i propri prodotti.
+
+Script: [`scripts/06-repos-codecs.sh`](scripts/06-repos-codecs.sh)
+
+---
+
+## 7. Secure Boot: Chiave MOK
+
+Secure Boot resta **attivo**. La catena di fiducia è: firmware (chiavi Microsoft) → shim (firmato Microsoft) → GRUB e kernel Fedora (firmati Fedora) → moduli kernel. Due componenti di questo setup non sono firmati da Fedora e vengono firmati con una **Machine Owner Key** personale, registrata in shim (non nel firmware):
+
+| Componente | Chi firma | Quando |
+|---|---|---|
+| Moduli NVIDIA open, pacchetto `dkms-nvidia` (§10) | DKMS, in automatico a ogni ricompilazione | installazione driver e ogni nuovo kernel, CachyOS compreso |
+| Kernel CachyOS (§11) | hook `kernel-install` con `sbsign`, stessa chiave (certificato convertito in `mok.pem`) | installazione e ogni aggiornamento del kernel |
+
+La chiave viene creata da `02b` (§2, passo 7) in `/var/lib/dkms/mok.key` (privata, `0600`) e `/var/lib/dkms/mok.pub` (certificato DER). È il percorso che la DKMS di Fedora usa di default, ribadito comunque in `/etc/dkms/framework.conf.d/90-fedora-guide.conf`. La registrazione avviene al primo riavvio in MokManager. Verifica:
+
+```bash
+mokutil --sb-state                            # SecureBoot enabled
+mokutil --test-key /var/lib/dkms/mok.pub      # "... is already enrolled"
+```
+
+Se la registrazione al primo avvio è stata saltata, rimettila in coda e riavvia:
+
+```bash
+sudo mokutil --import /var/lib/dkms/mok.pub   # chiede una password temporanea: solo cifre
+sudo reboot                                   # MokManager: Enroll MOK -> Continue -> Yes -> password
+```
+
+La password serve una sola volta, in MokManager, che legge la tastiera con il layout US: con solo cifre non ci sono sorprese.
+
+> **La chiave privata è un segreto.** Chi la possiede può firmare codice che questa macchina accetterebbe al boot. Il disco non è cifrato (§1.2): è protetta solo dai permessi di root, e nei backup per percorso (§15) va inclusa solo se il backup è cifrato. Se la perdi, generane una nuova e registrala: i moduli si rifirmano alla prossima ricompilazione DKMS.
+
+### 7.1 Dopo un aggiornamento del BIOS
+
+Un aggiornamento del BIOS può riportare il firmware alle impostazioni di fabbrica e cancellare la MOK registrata. Dipende dalla scheda madre: conviene controllare ogni volta. Senza MOK il kernel Fedora parte, quello CachyOS (il predefinito, §11) no:
+
+- GRUB mostra `bad shim signature` e `you need to load the kernel first`, poi *Press any key to continue*;
+- premuto un tasto, compare il menu di GRUB, che resta fermo: non passa da solo a un altro kernel;
+- scegli un kernel Fedora (senza `cachyos` nel nome): parte, ma il modulo NVIDIA viene rifiutato e il desktop usa simpledrm (§10.1).
+
+Da lì:
+
+1. Nel BIOS ricontrolla Secure Boot **attivo** in modalità **Standard**, CSM **spento**, e Fedora prima di Windows nell'ordine di avvio. Se la voce Fedora è sparita, avvia una volta dal disco Fedora con il menu di avvio del firmware: shim la ricrea da solo.
+2. Rimetti in coda la MOK con i comandi qui sopra (`mokutil --import`, password di sole cifre, riavvio, *Enroll MOK* in MokManager).
+3. Al riavvio partono di nuovo il kernel CachyOS e il driver NVIDIA, già firmati con la stessa chiave. Conferma con `sudo bash scripts/99-verify.sh`.
+
+In alternativa si può spegnere Secure Boot nel BIOS il tempo di riparare: senza Secure Boot nessuna firma viene controllata e parte tutto. Riaccendilo subito dopo: il lockdown del kernel e la verifica delle firme dei moduli dipendono da Secure Boot attivo (§11).
+
+### 7.2 Aggiornamenti firmware (fwupd)
+
+fwupd, già installato e usato anche da Discover, aggiorna il firmware dei dispositivi pubblicati su LVFS:
+
+```bash
+fwupdmgr refresh
+fwupdmgr get-updates
+fwupdmgr update
+```
+
+Tra questi ci sono anche le chiavi di Secure Boot del firmware: KEK, db (le CA Microsoft) e dbx (la lista di revoca). La MOK invece sta in shim e fwupd non la tocca. Il BIOS della scheda madre di solito non è su LVFS e si aggiorna dal BIOS stesso (§7.1).
+
+Le CA Microsoft del 2011, che firmano shim, sono scadute nel 2026 e vengono sostituite da quelle del 2023. Lo shim di Fedora 45 è firmato con entrambe, quindi oggi parte con le une o con le altre. I prossimi shim potrebbero avere solo la firma 2023: `99-verify.sh` segnala con una nota se il firmware non ha ancora le chiavi 2023. Si controlla anche a mano:
+
+```bash
+mokutil --kek | grep 'CN='   # atteso anche: Microsoft Corporation KEK 2K CA 2023
+mokutil --db | grep 'CN='    # atteso anche: Microsoft UEFI CA 2023
+```
+
+Se mancano, arrivano con `fwupdmgr update` (se il produttore le ha pubblicate su LVFS), con un aggiornamento del BIOS o da Windows Update.
+
+---
+
+## 8. Sicurezza: YubiKey, Firewall
+
+### 8.1 YubiKey — autenticazione U2F
+
+Da utente normale (il file delle chiavi va nella tua home). Controlla prima le feature authselect già attive con `authselect current` e riportale nel comando `select`, che le sostituisce tutte:
+
+```bash
+sudo dnf install -y pam-u2f pamu2fcfg
+mkdir -p ~/.config/Yubico
+pamu2fcfg > ~/.config/Yubico/u2f_keys          # tocca la YubiKey quando lampeggia
+authselect current
+sudo authselect select local with-silent-lastlog with-mdns4 with-pam-u2f
+```
+
+Prima di chiudere la sessione, prova `sudo -k && sudo true` in un nuovo terminale, tenendo aperto quello attuale come rete di sicurezza.
+
+### 8.2 Firewall — Safing Portmaster
+
+Safing pubblica l'RPM di Portmaster v2 solo con il numero di versione nel nome, e non offre un repository dnf. L'ultima versione stabile si legge dall'indice delle release (`stable.v3.json`):
+
+```bash
+sudo dnf install -y jq iptables-nft     # iptables-nft: serve a Portmaster, che non lo dichiara (vedi sotto)
+portmaster_version="$(curl -fsSL --retry 3 https://updates.safing.io/stable.v3.json | jq -er .Version)"
+case "$portmaster_version" in
+  *[!0-9.]* | "") echo "Versione Portmaster inattesa: '$portmaster_version'" >&2 ;;
+  *)
+    echo "Portmaster ${portmaster_version}"
+    curl -fL --retry 3 -o /tmp/portmaster.rpm \
+      "https://updates.safing.io/latest/linux_amd64/packages/Portmaster-${portmaster_version}-1.x86_64.rpm" &&
+      sudo dnf install -y /tmp/portmaster.rpm
+    rm -f /tmp/portmaster.rpm
+    ;;
+esac
+sudo systemctl disable --now firewalld   # Portmaster lo esclude comunque (Conflicts=firewalld.service)
+sudo reboot
+```
+
+- **Integrità**: il download è protetto solo da HTTPS. L'RPM non è firmato e né l'indice né l'URL ne pubblicano lo SHA-256: dnf5 avvisa `skipped OpenPGP checks`, ed è atteso.
+- Lo scriptlet del pacchetto abilita da solo `portmaster.service` e aggiunge l'avvio automatico dell'interfaccia (`/etc/xdg/autostart/portmaster.desktop`): serve solo il riavvio. Verifica dopo: `systemctl is-active portmaster`.
+- **Aggiornamento del pacchetto**: non c'è un repo, quindi `dnf upgrade` non lo aggiorna. Rilancia lo stesso blocco: dnf installa la versione nuova sopra la precedente.
+
+Verificato su Fedora 45 il 14/11/2026 con la versione 2.2.8: le dipendenze (`libayatana-appindicator-gtk3`, WebKitGTK 4.1) arrivano tutte dai repo Fedora.
+
+Dall'esame del pacchetto 2.2.8 (unità systemd, scriptlet, binario):
+
+- **firewalld**: `portmaster.service` dichiara `Conflicts=firewalld.service`, quindi i due non possono girare insieme: avviandone uno, systemd ferma l'altro. Il blocco sopra disattiva firewalld in modo esplicito, così all'avvio non c'è ambiguità: il firewall diventa Portmaster. Le reti NAT di libvirt (§14) e i container Podman, senza firewalld, usano direttamente nftables: dopo l'installazione verifica che VM e container abbiano ancora rete.
+- **iptables**: `portmaster-core` intercetta il traffico con iptables e NFQUEUE, tramite la libreria go-iptables che **esegue il comando `iptables`**. L'RPM non lo dichiara come dipendenza e non è garantito che sia installato, per questo il blocco installa `iptables-nft` (l'iptables di Fedora, che usa nftables).
+- **Aggiornamenti**: dopo l'installazione Portmaster aggiorna da solo i propri componenti, all'avvio e poi ogni ora. Gli aggiornamenti sono firmati da Safing, e `stable.v3.json` riporta lo SHA-256 di ogni componente. Rilanciare il blocco serve solo per aggiornare il pacchetto RPM in sé.
+- **Secure Boot**: nessun modulo kernel, quindi niente da firmare (§7).
+- **SELinux**: lo scriptlet assegna a `portmaster-core` il contesto `bin_t` (`semanage fcontext`) e lo rimuove alla disinstallazione.
+- **DNS**: le richieste che le app fanno a systemd-resolved via D-Bus vengono attribuite a systemd-resolved, non all'app. Le connessioni vengono comunque riconosciute per indirizzo IP.
+- **Se la rete smette di funzionare**: `sudo systemctl stop portmaster`. Arrestandosi, il servizio ripristina le regole iptables (`--recover-iptables`).
+- **Disinstallazione**: `sudo dnf remove portmaster && sudo systemctl enable --now firewalld`. Lo scriptlet rimuove anche `/usr/lib/portmaster` e `/var/lib/portmaster`.
+
+Da verificare in VM: rete dopo il riavvio, prompt di Portmaster per le connessioni, rete di VM libvirt e container Podman.
+
+---
+
+## 9. Snapshot: Snapper + grub-btrfs + Btrfs Assistant
+
+```bash
+sudo bash scripts/09-btrfs-snapper.sh
+```
+
+Lo script configura Snapper (config `root` e `home`), grub-btrfs (avvio diretto da uno snapshot dal menu di GRUB, voce *Fedora Linux snapshots*) e gli hook DNF5 di [SysGuides](https://github.com/SysGuides/sysguides-snapper-fedora), che fanno uno snapshot prima e uno dopo ogni transazione dnf, anche da Discover. Installa poi Btrfs Assistant, la GUI di gestione degli snapshot, e crea i subvolumi dei giochi.
+
+**Niente codice scaricato mentre lo script gira.** [grub-btrfs](https://github.com/Antynea/grub-btrfs) (non pacchettizzato in Fedora) e gli hook di SysGuides sono submodule del repo in `vendor/`, fissati a un commit verificato (§2.1, passo 3). Lo script fa gli stessi passi di `install.sh` di SysGuides senza lanciarlo, perché quello clonerebbe grub-btrfs da sé, senza versione fissata. Per aggiornarli: `git -C vendor/<nome> fetch && git -C vendor/<nome> checkout <commit>`, poi leggere le modifiche e fare commit del nuovo riferimento.
+
+**Quanti snapshot.** Il sistema (`root`) ne tiene al massimo una ventina, perché per il ripristino di file e dati ci sono i backup (§15):
+
+| Tipo | Quanti | Variabile |
+|---|---|---|
+| Giornalieri (timeline) | ultimi **8** giorni, uno al giorno | `SNAP_DAILY` |
+| Pre/post di dnf | ultimi **12** (6 transazioni: uno prima e uno dopo) | `SNAP_NUMBER` |
+| Importanti (li crea `snapper rollback`) | ultimi **4** | `SNAP_IMPORTANT` |
+| Orari, settimanali, mensili, annuali | nessuno | — |
+
+Il timer della timeline di Snapper è orario: lo script lo porta a una volta al giorno (drop-in `snapper-timeline.timer.d/90-fedora-guide.conf`, con `Persistent=true` per recuperare il giro saltato a PC spento). La pulizia (`snapper-cleanup.timer`) gira ogni ora e non tocca gli snapshot più giovani di un'ora: dopo una transazione dnf il limite può essere superato per poco. `home` non ha la timeline: solo gli snapshot fatti a mano. Le quote Btrfs restano spente (rallentano gli snapshot e qui non servono). Per altri valori: `sudo SNAP_DAILY=5 SNAP_NUMBER=10 bash scripts/09-btrfs-snapper.sh`.
+
+Verifica:
+
+```bash
+snapper ls
+snapper -c home ls
+```
+
+I subvolumi dei giochi (`games`, `steam`) **non hanno una config Snapper**: stanno fuori da `root` e `home`, quindi restano esclusi senza ulteriori azioni (§1.4). Lo script li crea a livello top, aggiunge le righe in `/etc/fstab` (dopo averne fatto una copia `fstab.bkp.<data>`) e li monta nella home dell'utente che lancia `sudo`, con `chattr +C` mentre sono ancora vuoti. È idempotente: i percorsi già montati vengono saltati, quelli con dati dentro vengono segnalati e non toccati. A mano, per una voce (es. `games` su `~/Games`):
+
+```bash
+UUID=$(findmnt -no UUID /)
+sudo mount -o subvolid=5 UUID=$UUID /mnt        # livello top del filesystem
+sudo btrfs subvolume create /mnt/games
+sudo umount /mnt
+mkdir -p ~/Games                                # da utente: cartelle intermedie tue
+echo "UUID=$UUID $HOME/Games btrfs subvol=games,compress=zstd:1 0 0" | sudo tee -a /etc/fstab
+sudo systemctl daemon-reload && sudo mount ~/Games
+sudo chown "$USER:$USER" ~/Games && sudo chattr +C ~/Games && sudo restorecon -R ~/Games
+```
+
+Script: [`scripts/09-btrfs-snapper.sh`](scripts/09-btrfs-snapper.sh)
+
+---
+
+## 10. Driver GPU NVIDIA (RTX 5080)
+
+La RTX 5080 (Blackwell) funziona solo con il modulo kernel **open**: il ramo "closed" non la supporta. Il driver arriva da negativo17 (§6) come normali pacchetti RPM. Si aggiorna con `dnf`, ogni aggiornamento ha i suoi snapshot Snapper prima e dopo (§9), e non c'è nessun installer `.run`.
+
+```bash
+sudo bash scripts/10-nvidia-driver.sh
+sudo reboot
+nvidia-smi
+vainfo
+```
+
+Lo script installa `nvidia-driver nvidia-driver-libs.i686 nvidia-driver-cuda nvidia-settings dkms-nvidia libva-nvidia-driver libva-utils`:
+
+- `dkms-nvidia` contiene **solo** il modulo open (`modinfo -F license nvidia` → `Dual MIT/GPL`): non c'è nulla da configurare (il vecchio `/etc/nvidia/kernel.conf` non esiste più). **Mai akmod**: è escluso dal repo (§6).
+- `nvidia-driver-libs.i686`: OpenGL/Vulkan a 32 bit, richiesti da Steam (§50.0.1). Non li installa nessun altro pacchetto.
+- `nvidia-driver-cuda`: `nvidia-smi`, CUDA e NVENC per ffmpeg, OBS, ecc.
+- `libva-nvidia-driver`: VA-API sopra NVDEC, sola decodifica. Serve ai browser, che su Linux decodificano in hardware solo tramite VA-API; mpv, ffmpeg e OBS usano già NVDEC/NVENC direttamente. È l'unico pacchetto della sezione che arriva dal repo Fedora: negativo17 non lo pubblica, e convive con il suo `libva`. `libva-utils` porta `vainfo`.
+
+**Verifica di VA-API.** Dopo il riavvio `vainfo` deve nominare `VA-API NVDEC driver` ed elencare i profili (H.264, HEVC, AV1…). Se invece non trova un driver, riprova con `LIBVA_DRIVER_NAME=nvidia vainfo`: se così funziona, la variabile va impostata per la sessione. Il driver parla con il modulo kernel tramite un'interfaccia NVIDIA non stabile, quindi può rompersi con un driver nuovo: in quel caso i browser tornano da soli alla decodifica software.
+
+Prima di installare, lo script controlla il repo (§6), la chiave MOK (§7) e che il **kernel in esecuzione sia l'ultimo installato** (il riavvio di §3). Lo scriptlet di `dkms-nvidia` compila infatti per il kernel in esecuzione, e dkms porta gli header (`kernel-devel-matched`) solo dell'ultimo kernel.
+
+**Firma e nuovi kernel.** DKMS firma i moduli con la MOK (§7) e li ricompila da solo per ogni nuovo kernel che ha gli header installati, attraverso il plugin `kernel-install` `40-dkms.install` e `dkms.service` al boot. Una build DKMS fallita **non** annulla l'installazione. Per questo lo script verifica, per ogni kernel, che il modulo sia compilato, open e firmato (`nvidia_dkms_ensure` in [`scripts/lib/common.sh`](scripts/lib/common.sh)), e lo compila se manca. Se all'avvio il modulo non si carica con `Key was rejected by service`, la chiave non è registrata: vedi §7.
+
+**Ciò che prima era a mano lo fa il pacchetto** (`nvidia-kmod-common`):
+
+| Cosa | Come |
+|---|---|
+| Blacklist di `nouveau` e `nova-core` | `/usr/lib/modprobe.d/nvidia.conf`, più `rd.driver.blacklist=` aggiunto alla riga di comando del kernel dallo scriptlet `nvidia-boot-update`, che rigenera anche `grub.cfg` |
+| `nvidia-drm` modeset e fbdev | Attivi di default nel modulo. `nvidia-boot-update` rimuove anzi i vecchi parametri `nvidia-drm.modeset=1`/`fbdev=1` |
+| initramfs | `/usr/lib/dracut/dracut.conf.d/99-nvidia.conf` esclude i moduli NVIDIA: vengono caricati dal root filesystem, quindi nessun `dracut -f` dopo un aggiornamento |
+| `nvidia-persistenced` | Lo avvia una regola udev quando c'è la GPU: non va abilitato a mano |
+| Sospensione | `NVreg_PreserveVideoMemoryAllocations=1` e `NVreg_TemporaryFilePath=/var/tmp` in `/usr/lib/modprobe.d/nvidia.conf` (vedi "Sospensione") |
+
+**Sospensione.** Non c'è nulla da abilitare. Il modulo open registra da solo un notifier nel kernel che, prima della sospensione, salva il contenuto della memoria video e lo ripristina al risveglio: le unità `nvidia-suspend`, `nvidia-resume` e `nvidia-hibernate` delle guide più vecchie non esistono più nei pacchetti (verificato su 620.70.06). Con le opzioni di negativo17 la memoria video finisce in un file senza nome in `/var/tmp`, cioè su disco nel subvolume `tmp`, fuori dagli snapshot: non compare in `ls`, lo apre solo il kernel e sparisce al risveglio. Nel caso peggiore servono circa 17 GB liberi (16 GB di VRAM più un margine); il contenuto passa in chiaro sul disco, come il resto dei dati (§1.2). Si usa solo la sospensione in RAM: l'ibernazione è esclusa dal lockdown (§11).
+
+Prova, da fare una volta con un gioco o un video aperti:
+
+```bash
+systemctl suspend
+journalctl -b -k | grep -i nvrm     # dopo il risveglio: nessun errore del driver
+```
+
+Dopo un aggiornamento del driver **riavvia** (dnf5 lo suggerisce da solo). Modulo e librerie devono avere la stessa versione, altrimenti non partono né i giochi né il client Steam, che ora gira in un container (§50).
+
+### 10.1 Fallback grafico
+
+Se il modulo NVIDIA non si carica (build DKMS fallita, chiave rifiutata), il desktop parte comunque. `simpledrm`, compilato dentro il kernel (`CONFIG_DRM_SIMPLEDRM=y` sia nel Fedora sia nel CachyOS), usa il framebuffer preparato dal firmware UEFI, e Mesa disegna in software (llvmpipe). Si ottiene un solo schermo, alla risoluzione scelta dal firmware, senza accelerazione, HDR o VRR: basta per riparare. `nvidia-boot-update` toglie apposta dalla riga di comando `nomodeset` e `initcall_blacklist=simpledrm_platform_driver_init`, che disattiverebbero questo fallback.
+
+nouveau **non** è un fallback: è in blacklist. Il blacklist blocca solo il caricamento automatico (`sudo modprobe nouveau` funziona ancora), ma il supporto dello schermo su Blackwell non è verificato.
+
+Le vie di recupero, in ordine:
+
+1. il kernel Fedora stock in GRUB (DKMS compila anche per lui);
+2. lo snapshot Snapper precedente all'aggiornamento, dal menu GRUB (§9);
+3. il desktop simpledrm per riparare.
+
+> Non installare mai il `.run` di NVIDIA né `akmod-nvidia` su questo sistema.
+
+Script: [`scripts/10-nvidia-driver.sh`](scripts/10-nvidia-driver.sh)
+
+---
+
+## 11. Kernel Gaming: CachyOS
+
+```bash
+sudo bash scripts/11-cachyos-kernel.sh
+sudo reboot
+uname -r                              # deve contenere "cachyos"
+cat /sys/kernel/security/lockdown     # atteso: none [integrity] confidentiality
+cat /sys/module/zswap/parameters/enabled   # atteso: N
+```
+
+Il kernel CachyOS del COPR **non è firmato**: con Secure Boot attivo shim lo rifiuta (`bad shim signature`). Lo script lo firma con la stessa chiave MOK dei moduli NVIDIA (§7) e installa un hook che lo rifirma a ogni aggiornamento. Dal luglio 2025 il kernel COPR ha anche le opzioni IMA che gli permettono di caricare moduli firmati MOK, quindi il driver NVIDIA DKMS funziona ([copr-linux-cachyos#46](https://github.com/CachyOS/copr-linux-cachyos/issues/46)).
+
+**Modulo NVIDIA.** DKMS lo compila e lo firma per ogni kernel CachyOS, prendendo gli header da `kernel-cachyos-devel-matched`. Il plugin DKMS può girare prima che gli header siano installati nella stessa transazione, quindi lo script verifica il modulo per ogni kernel CachyOS e lo compila se manca. Il COPR compila con GCC e senza LTO (`CONFIG_CC_IS_GCC=y`, `CONFIG_LTO_NONE=y` su 7.3.4, verificato a novembre 2026), lo stesso compilatore che usa DKMS: lo script avvisa se un giorno passasse a clang (`grep CC_IS_CLANG /usr/src/kernels/*cachyos*/.config`).
+
+Prerequisiti: chiave MOK registrata (§7) e driver NVIDIA installato (§10). Lo script fa tutto da solo: non servono altri comandi né prima né dopo, a parte il riavvio. In ordine:
+
+1. installa `sbsigntools` e converte il certificato MOK in PEM (`/var/lib/dkms/mok.pem`): `sbsign` non legge il DER di `mok.pub`;
+2. installa l'hook di firma in `/etc/kernel/postinst.d/`, **prima** del kernel: così è la stessa transazione dnf a firmarlo;
+3. abilita il COPR `bieszczaders/kernel-cachyos`, lo limita ai pacchetti `kernel-cachyos*` (§6) e installa `kernel-cachyos` e `kernel-cachyos-devel-matched`;
+4. verifica la firma di ogni kernel CachyOS e attiva il booleano SELinux `domain_kernel_load_modules`, richiesto dal kernel CachyOS;
+5. verifica il modulo NVIDIA per ogni kernel CachyOS (compilato, open, firmato con la MOK) e lo compila se manca;
+6. rende predefinito l'ultimo kernel CachyOS, anche dopo gli aggiornamenti futuri (vedi "Kernel predefinito");
+7. aggiunge `lockdown=integrity` e `zswap.enabled=0` alla riga di comando di tutti i kernel, presenti e futuri (vedi "Lockdown" e "zswap").
+
+Ogni verifica stampa `[ OK ]` o `[WARN]`; la checklist di §99 le ripete.
+
+Come funziona l'hook ([`configs/kernel/00-sign-kernel.sh`](configs/kernel/00-sign-kernel.sh)):
+
+- A ogni installazione o aggiornamento di un kernel, `kernel-install` (tramite `95-kernel-hooks.install`) lancia gli script in `/etc/kernel/postinst.d/` con versione e percorso di `/boot/vmlinuz-<versione>`, dopo che l'immagine è stata copiata in `/boot`.
+- Firma **solo i kernel senza alcuna firma**. I kernel Fedora (firmati dalla CA Fedora) non vengono toccati: il fallback stock resta identico al pacchetto, e un errore dell'hook non può rompere entrambi i kernel.
+- Firma su un file temporaneo, lo sostituisce all'originale solo se non è vuoto, poi riverifica. È idempotente: rilanciarlo su un kernel già firmato non fa nulla.
+- `dnf` **ignora** il codice di uscita dell'hook (una firma fallita non blocca l'aggiornamento). Ogni esito va quindi nel journal: dopo un aggiornamento del kernel CachyOS controlla `journalctl -t sign-kernel-mok`, oppure verifica con `sudo sbverify --cert /var/lib/dkms/mok.pem /boot/vmlinuz-<versione>` (atteso: `Signature verification OK`). Firma a mano: `sudo /etc/kernel/postinst.d/00-sign-kernel.sh <versione> /boot/vmlinuz-<versione>`.
+
+**Kernel predefinito.** Fedora rende predefinito il kernel aggiornato più di recente da dnf: con due famiglie di kernel installate, dopo un aggiornamento del kernel stock partirebbe quello. Lo script applica la soluzione indicata nel [README del COPR](https://github.com/CachyOS/copr-linux-cachyos#default-kernel): un'azione DNF5 (`/etc/dnf/libdnf5-plugins/actions.d/cachy-default.actions`) che, dopo ogni transazione su pacchetti `kernel*`, rende predefinito l'ultimo kernel CachyOS. Lo imposta anche subito, quindi non serve un primo avvio di prova. Verifica: `sudo grubby --default-kernel`.
+
+**Lockdown.** Il lockdown impedisce anche a root di modificare il kernel in esecuzione: niente `/dev/mem`, scritture nei registri MSR della CPU, `kexec` di kernel non firmati, ibernazione. Il kernel Fedora entra da solo nel livello `integrity` quando Secure Boot è attivo, grazie a una patch di Fedora (`CONFIG_LOCK_DOWN_IN_EFI_SECURE_BOOT`). Il kernel CachyOS non ha quella patch e partirebbe in `none`: impone comunque le firme dei moduli (`cat /sys/module/module/parameters/sig_enforce` → `Y`, per `CONFIG_IMA_ARCH_POLICY`), ma lascia aperto il resto. Lo script lo allinea con il parametro `lockdown=integrity`, applicato con `grubby --update-kernel=ALL`: vale per le voci esistenti e per i kernel futuri (`/etc/kernel/cmdline`), e sul kernel Fedora non cambia nulla. Il modulo NVIDIA firmato con la MOK si carica anche in lockdown (provato su 7.3.4-cachyos a novembre 2026 con un modulo di prova firmato con la stessa chiave).
+
+Due conseguenze:
+
+- **Niente ibernazione** su nessuno dei due kernel (`cat /sys/power/state` non elenca `disk`). La sospensione in RAM non è toccata. Anche gli strumenti che scrivono nei registri MSR (undervolting e simili) non funzionano.
+- **È più debole della patch di Fedora.** Il parametro sta nella configurazione di GRUB, che non è firmata: chi è già root può toglierlo e riavviare, e dal menu di GRUB si può modificare la riga. Protegge il kernel in esecuzione, non l'avvio.
+
+Per toglierlo: `sudo grubby --update-kernel=ALL --remove-args="lockdown=integrity"` e riavvio.
+
+**zswap.** Lo swap di Fedora è zram: un dispositivo di swap compresso che sta in RAM (`swapon --show` → `/dev/zram0`). zswap è un'altra cosa: una cache compressa che si mette davanti a qualunque swap, zram compreso. Il kernel Fedora lo tiene spento, il CachyOS lo accende di default (`CONFIG_ZSWAP_DEFAULT_ON=y`): le pagine verrebbero compresse prima da zswap e poi di nuovo da zram. Lo script lo spegne con `zswap.enabled=0`, nella stessa chiamata a `grubby`, così i due kernel si comportano allo stesso modo. Con 64 GB di RAM lo swap resta quasi sempre vuoto: è una questione di coerenza più che di prestazioni.
+
+**Non rimuovere il kernel Fedora stock**: è il fallback. Se un kernel CachyOS non parte, per esempio per una firma mancante (`journalctl -t sign-kernel-mok`) o un modulo NVIDIA non compilato, al riavvio scegli dal menu GRUB il kernel stock o uno snapshot (§10.1).
+
+Script: [`scripts/11-cachyos-kernel.sh`](scripts/11-cachyos-kernel.sh)
+
+---
+
+## 12. Monitor: Profilo Colore ICC, HDR, VRR
+
+### 12.1 Profilo ICC e gaming fullscreen
+
+Il tuo profilo ICC esistente funziona normalmente per il desktop (System Settings → Display → Color Profile). Per i **giochi fullscreen**, storicamente KWin disattivava il "direct scanout" (bypass del compositor per la minima latenza) quando un profilo ICC era attivo — un compromesso prestazionale reale. Da Plasma 6.7/6.8 in poi KWin può delegare la trasformazione colore alla LUT hardware della GPU su driver/hardware compatibili, riducendo molto il problema. **Verifica la versione di Plasma installata** (`plasmashell --version`) e aggiorna a 6.7+ se disponibile per il miglior compromesso ICC + HDR + prestazioni simultanee.
+
+### 12.2 HDR
+
+Attivabile in System Settings → Display & Monitor (toggle nativo dalla 6.2 in poi). Richiede driver NVIDIA con supporto explicit-sync (le versioni correnti serie Blackwell lo hanno). Per l'HDR nei giochi (GE-Proton con il driver Wayland) vedi §50.6.
+
+### 12.3 VRR / FreeSync 240Hz
+
+System Settings → Display & Monitor → Display Configuration → **Adaptive Sync: Automatic** (applica VRR solo alle finestre fullscreen opache — l'impostazione consigliata per gaming; il default di Plasma è "Never"). Con setup multi-monitor sono segnalati occasionali flicker: se noti instabilità, prova a limitare VRR al solo monitor principale.
+
+---
+
+## 13. Periferiche
+
+Uno script per periferica, `13-devices--<nome>.sh`: sono indipendenti, si lanciano in qualsiasi ordine e solo per le periferiche che servono. Tutti insieme:
+
+```bash
+for s in scripts/13-devices--*.sh; do sudo bash "$s"; done
+```
+
+| § | Periferica | Tool | Script |
+|---|---|---|---|
+| 13.1 | Tastiera Corsair K95 RGB Platinum | ckb-next-ddg | [`13-devices--ckbnextddg.sh`](scripts/13-devices--ckbnextddg.sh) |
+| 13.2 | Corsair: AIO, pompa, ventole, LED | OpenLinkHub | [`13-devices--openlinkhub.sh`](scripts/13-devices--openlinkhub.sh) |
+| 13.3 | Mouse MX Master 3S e webcam C920 | OpenLogi | [`13-devices--openlogi.sh`](scripts/13-devices--openlogi.sh) |
+| 13.4 | Cuffie Arctis Nova Pro Wireless | Arctis Sound Manager | [`13-devices--arctissoundmanager.sh`](scripts/13-devices--arctissoundmanager.sh) |
+| 13.5 | Controller Xbox (cablato) | driver kernel `xpad` | nessuno: è già nel sistema |
+| 13.6 | Stampante/Scanner HP OfficeJet 6500A | HPLIP | [`13-devices--hplip.sh`](scripts/13-devices--hplip.sh) |
+| 13.7 | UPS CyberPower | NUT | [`13-devices--nut.sh`](scripts/13-devices--nut.sh) |
+
+### 13.1 Tastiera Corsair K95 RGB Platinum — ckb-next-ddg
+
+```bash
+sudo bash scripts/13-devices--ckbnextddg.sh
+```
+
+[ckb-next-ddg](https://github.com/davidedg/ckb-next-ddg) è un fork personale di ckb-next, dal COPR `davidedg/ckb-next-ddg` (limitato ai pacchetti `ckb-next-ddg*`, §6). Sostituisce il `ckb-next` di Fedora (`Conflicts`/`Provides: ckb-next`): se questo è installato, lo script usa `dnf swap`. 
+
+**Profili on-board (sperimentale).** lo script chiede se attivarlo. Se rispondi sì, crea il drop-in `/etc/systemd/system/ckb-next-daemon.service.d/90-experimental.conf`, che avvia il demone con `--enable-experimental` [README del fork](https://github.com/davidedg/ckb-next-ddg#k95-rgb-platinum-on-board-profiles-experimental). Rilanciando lo script e rispondendo no, il drop-in viene tolto. Senza domanda: `sudo CKB_EXPERIMENTAL=yes bash scripts/13-devices--ckbnextddg.sh` (oppure `no`).
+
+
+
+### 13.2 Corsair: AIO, pompa, ventole, LED — OpenLinkHub
+
+```bash
+sudo bash scripts/13-devices--openlinkhub.sh
+```
+
+COPR `jurkovic-nikola/OpenLinkHub`, limitato al pacchetto `OpenLinkHub` (§6), servizio `OpenLinkHub`, dashboard su `http://localhost:27003`.
+
+Il 14/11/2026 il chroot Fedora 45 del COPR era vuoto; al 29/11/2026 contiene OpenLinkHub 0.9.6. Se il chroot della release corrente non ha build, lo script lo rileva e usa quello della release precedente (`dnf copr enable jurkovic-nikola/OpenLinkHub fedora-44-x86_64`). Rilanciando lo script quando arrivano le build, il repo torna da solo al chroot giusto.
+
+**Disattiva le periferiche gestite da ckb-next-ddg.** OpenLinkHub prende il controllo di ogni dispositivo Corsair che riconosce, tastiere comprese: la K95 RGB Platinum è tra quelle supportate, e due programmi sulla stessa periferica si disturbano. Dalla dashboard: *Settings → Supported Devices*, cerca il modello (`K95`), spegni l'interruttore *Enabled* della riga giusta (K95 PLATINUM, ID `6957` = `0x1B2D`) e premi *Save*. Poi riavvia il servizio:
+
+```bash
+sudo systemctl restart OpenLinkHub
+```
+
+A fine installazione lo script lo ricorda ed elenca i dispositivi Corsair collegati, con l'ID prodotto in decimale ed esadecimale come nella tabella della dashboard.
+
+### 13.3 Mouse MX Master 3S e webcam C920 — OpenLogi
+
+```bash
+sudo bash scripts/13-devices--openlogi.sh
+```
+
+[OpenLogi](https://github.com/AprilNEA/OpenLogi) gestisce il mouse (HID++) e la webcam (UVC). Lo script scarica l'ultima release dall'URL ufficiale `https://openlogi.org/download/linux-rpm`, che reindirizza alla release GitHub. L'RPM non ha firma RPM: lo script verifica la **firma minisign** della release con la chiave pubblica di OpenLogi, fissata nello script, e rifiuta un file alterato. Abilita poi l'agente utente `openlogi-agent` per tutti gli utenti (`systemctl --global`).
+
+Non c'è un repo: **per aggiornare si rilancia lo script**. Il progetto è in sviluppo attivo: leggi il changelog prima di aggiornare.
+
+### 13.4 Cuffie Arctis Nova Pro Wireless — Arctis Sound Manager
+
+```bash
+sudo bash scripts/13-devices--arctissoundmanager.sh
+asm-setup     # da utente normale: configura PipeWire per il tuo utente
+```
+
+COPR `loteran/arctis-sound-manager`. Interfaccia PipeWire in stile SteelSeries Sonar: equalizzatore, mixer a 4 canali, livello della batteria.
+
+Durante l'installazione il pacchetto aggiunge da sé un secondo COPR, `lkiesow/noise-suppression-for-voice` (file `/etc/yum.repos.d/_asm-noise-suppression-for-voice.repo`), e installa in background il plugin LADSPA per la soppressione del rumore del microfono (ClearCast). Lo script limita entrambi i COPR ai rispettivi pacchetti (§6).
+
+### 13.5 Controller Xbox (cablato)
+
+Nessuno script: non c'è nulla da installare. Il driver `xpad` sta in `kernel-modules-extra`, che Fedora 45 KDE installa di default e aggiorna insieme a ogni kernel (verificato in VM il 14/11/2026). Nel kernel CachyOS (§11) è in `kernel-cachyos-modules`. Il controller funziona collegandolo, e Steam Input lo gestisce nativamente. Verifica: `modinfo -F filename xpad`.
+
+### 13.6 Stampante/Scanner HP OfficeJet 6500A
+
+```bash
+sudo bash scripts/13-devices--hplip.sh
+hp-setup -i   # da utente normale, interattivo: rileva il dispositivo, configura CUPS, scarica il plugin proprietario HP
+```
+
+`hplip` supporta stampa e scansione sul modello 6500A, ma **richiede il plugin proprietario**, non incluso per licenza: `hp-setup` lo scarica al momento giusto. Senza, lo scanner non funziona. Per la scansione lo script installa **Skanlite** (nativo KDE/KSane).
+
+> Nota dalla community: su alcune unità 6500A l'ADF (alimentatore documenti) non viene riconosciuto per la scansione, mentre funziona per la copia. Se ti serve, verifica; in caso limitati allo scanner flatbed, che è affidabile.
+
+### 13.7 UPS CyberPower (NUT)
+
+Consigliato **NUT** invece del tool proprietario CyberPower (`PowerPanel Personal`): supporta i CyberPower con il driver `usbhid-ups`, si integra con systemd ed è pacchettizzato da Fedora. Non installare entrambi insieme.
+
+Collega l'UPS con il cavo USB, poi:
+
+```bash
+sudo bash scripts/13-devices--nut.sh
+```
+
+Lo script configura NUT in modalità **standalone** (l'UPS è collegato a questa macchina, che lo controlla e si spegne da sola), aggiungendo righe ai file del pacchetto in `/etc/ups/` senza sostituirli:
+
+- `ups.conf`: la sezione `[cyberpower]` presa dall'autodetect USB di `nut-scanner -U`, con driver e ID del dispositivo. Se non trova nessun UPS si ferma; se ne trova più di uno elenca le sezioni da scegliere a mano. Il nome si cambia con `sudo UPS_NAME=nome bash scripts/13-devices--nut.sh`.
+- `nut.conf`: `MODE=standalone` (il default `none` non avvia nulla).
+- `upsd.users`: l'utente `monuser` con password casuale, usato da upsmon.
+- `upsmon.conf`: la sola riga `MONITOR cyberpower@localhost … primary`. Il resto del file resta quello del pacchetto, compreso `POWERDOWNFLAG`, che a fine shutdown dice all'UPS di togliere l'alimentazione.
+
+Poi abilita i servizi (le preset di Fedora li lasciano disabilitati: `nut-driver-enumerator` crea un `nut-driver@cyberpower` per ogni sezione di `ups.conf`, più `nut-server` e `nut-monitor`) e controlla che l'UPS risponda e che upsmon sia collegato. Lo si può rilanciare: i passi già fatti vengono saltati. Verifica:
+
+```bash
+upsc cyberpower@localhost ups.status   # OL = rete, OB = batteria, LB = batteria scarica
+upsc -c cyberpower@localhost           # client collegati: deve comparire upsmon (127.0.0.1 o ::1)
+upsc cyberpower@localhost | grep -E 'battery\.(charge|runtime)|\.low|ups\.(status|load)|ups\.delay'
+```
+
+Nell'ultimo comando contano le soglie e i ritardi:
+
+- `battery.charge.low` / `battery.runtime.low` (sul CP1500EPFCLCD 10% e 300 s): sotto una delle due l'UPS segnala `LB` e upsmon avvia lo spegnimento.
+- `ups.delay.shutdown` (60 s): dopo lo spegnimento del PC, l'UPS aspetta questo tempo prima di togliere corrente alle prese; `ups.delay.start` (120 s) è l'attesa prima di ridarla quando torna la rete.
+
+**Prova di mancanza rete** (sicura: non spegne nulla). In un terminale lascia aperto `journalctl -f -u nut-monitor -u nut-driver@cyberpower`, poi stacca l'UPS dalla presa a muro per 30–60 secondi e ricollegalo. Staccando lo stato diventa `OB DISCHRG` e nel journal compare `UPS cyberpower@localhost on battery` (più un messaggio `wall` nei terminali aperti); ricollegando torna `OL` con `on line power`.
+
+**Prova di spegnimento** (solo sulla macchina reale): `sudo upsmon -c fsd` simula la batteria scarica e **spegne subito il sistema**. Dopo uno shutdown pulito l'UPS toglie corrente alle prese per circa `ups.delay.shutdown` e la ridà quando c'è la rete: per un attimo si spegne tutto ciò che è collegato all'UPS. Perché il PC si riaccenda da solo, nel BIOS imposta "Restore on AC Power Loss" su *Power On*.
+
+> In una VM con l'UPS passato in USB non fare la prova di spegnimento: l'UPS toglierebbe corrente anche al PC host, senza uno shutdown pulito.
+
+Script: [`scripts/13-devices--*.sh`](scripts/) (uno per periferica, vedi tabella)
+
+---
+
+## 14. Virtualizzazione
+
+Sostituto di VMware Workstation più vicino in termini di funzionalità: **virt-manager + QEMU/KVM** (nativo, integrazione SELinux via `svirt`, snapshot qcow2, cartelle condivise via virtiofs, accelerazione 3D via VirtIO-GPU, passthrough GPU opzionale).
+
+```bash
+sudo bash scripts/14-virtualization.sh
+```
+
+Lo script installa il gruppo `@virtualization`, abilita i socket dei demoni libvirt (`virtqemud`, `virtnetworkd`, `virtstoraged`, `virtproxyd`) e aggiunge il tuo utente al gruppo `libvirt`: esci e rientra perché abbia effetto.
+
+Fedora usa i **demoni libvirt modulari**, attivati dai socket abilitati dai preset: `virtqemud` per le VM, `virtnetworkd` per le reti, `virtproxyd` per i client. **Non abilitare `libvirtd`**: il suo socket (`/run/libvirt/libvirt-sock`) è lo stesso di `virtproxyd`, e i due insiemi di demoni entrerebbero in conflitto.
+
+I dischi delle VM finiscono in `/var/lib/libvirt/images`, già un subvolume Btrfs separato ed escluso dalle snapshot di sistema (§1.3) — vanno backuppati a parte se servono (§15).
+
+Script: [`scripts/14-virtualization.sh`](scripts/14-virtualization.sh)
+
+---
+
+## 15. Backup
+
+Uno script per strumento, `15-backup--<nome>.sh`: sono indipendenti, si lanciano in qualsiasi ordine e solo per gli strumenti che servono. Tutti insieme:
+
+```bash
+for s in scripts/15-backup--*.sh; do sudo bash "$s"; done
+```
+
+| § | Strumento | Uso | Script |
+|---|---|---|---|
+| 15.1 | Veeam Agent for Linux (variante `nosnap`) | Backup immagine, `nosnap` perché Veeam non supporta nativamente gli snapshot Btrfs | [`15-backup--veeam.sh`](scripts/15-backup--veeam.sh) |
+| 15.2 | restic / Backrest | Backup incrementale cifrato, granulare, con interfaccia web (Backrest) | [`15-backup--restic.sh`](scripts/15-backup--restic.sh) |
+| 15.3 | MEGA / OneDrive / GDrive / Dropbox | Sync dei soli file più importanti (documenti, non l'intero sistema) | nessuno: istruzioni sotto |
+
+**Escludi sempre** i subvolumi dei giochi (§1.4: `~/Games`, `~/.local/share/Steam/steamapps` e ogni altra voce di `HOME_SUBVOLS`) da qualunque job di backup — verifica in particolare Veeam e restic, che lavorano per percorso e non rispettano automaticamente i confini dei subvolumi Btrfs come fa Snapper. Gli script stampano l'elenco dei percorsi da escludere. Se hai creato lo swap su disco (§2.4), escludi anche `/var/swap`.
+
+**Segreti nel filesystem**: `/var/lib/dkms/mok.key` (chiave MOK, §7) apre la catena Secure Boot. Escludila dai backup non cifrati, oppure usa solo destinazioni cifrate (restic lo è sempre).
+
+### 15.1 Veeam Agent for Linux (nosnap)
+
+```bash
+sudo bash scripts/15-backup--veeam.sh
+```
+
+Veeam non ha un repo Fedora: lo script usa il repo ufficiale per RHEL 10 (`agent-13`), lo stesso che configurerebbe il pacchetto `veeam-release-el10`, dopo averne importato la chiave solo se l'impronta coincide con quella fissata nello script. Il `.repo` punta alla copia locale della chiave, quindi un'eventuale chiave nuova non viene importata in automatico durante gli aggiornamenti. La variante `veeam-nosnap` non usa il modulo kernel `blksnap`: niente DKMS né firma MOK. Il servizio `veeamservice` resta attivo; al primo avvio di `sudo veeam` accetta la EULA e crea il job, con le esclusioni indicate sopra. Per passare a una nuova versione maggiore (Veeam Agent 14) va aggiornato l'URL nello script.
+
+### 15.2 restic e Backrest
+
+```bash
+sudo bash scripts/15-backup--restic.sh
+```
+
+restic arriva dai repo Fedora. Backrest, l'interfaccia web di restic, per ora va installato a mano dalla pagina ufficiale del progetto.
+
+### 15.3 Sync cloud
+
+Nessuno script: per questi client non c'è un repo da installare in modo verificato.
+
+- OneDrive non ha client ufficiale Linux: usa il client open source [`abraunegg/onedrive`](https://github.com/abraunegg/onedrive) (disponibile via COPR; verifica nella sua documentazione quello corrente per Fedora).
+- Google Drive non ha client ufficiale Linux: `rclone` o GNOME Online Accounts sono le opzioni più pragmatiche.
+- Dropbox ha un repo RPM ufficiale: segui le istruzioni aggiornate su [dropbox.com/install-linux](https://www.dropbox.com/install-linux) (l'URL del repo può cambiare).
+- MEGA (`megasync`) non viene da RPM Fusion (§6): usa il pacchetto ufficiale per Fedora da [mega.io/desktop](https://mega.io/desktop), che aggiunge il repo `mega.nz/linux/repo/Fedora_45/` (verificato che esiste).
+
+Script: [`scripts/15-backup--*.sh`](scripts/) (uno per strumento, vedi tabella)
+
+---
+
+## 16. Applicativi di Produttività
+
+Uno script per programma, `16-apps--<nome>.sh`: sono indipendenti e si lanciano solo per i programmi che servono. I prerequisiti (§16.0: Flathub e font) vanno per primi: i loro script hanno il prefisso `0-N` nel nome proprio per finire in testa all'ordine alfabetico. Tutti insieme:
+
+```bash
+for s in scripts/16-apps--*.sh; do sudo bash "$s"; done
+```
+
+| § | Programma | Metodo | Script |
+|---|---|---|---|
+| 16.0.1 | Flathub | Remote Flatpak di sistema | [`16-apps--0-1-flathub.sh`](scripts/16-apps--0-1-flathub.sh) |
+| 16.0.2 | Font: Carlito, Caladea, core fonts Microsoft | Pacchetti Fedora + RPM costruiti in locale | [`16-apps--0-2-fonts.sh`](scripts/16-apps--0-2-fonts.sh) |
+| 16.1 | OnlyOffice | Flatpak | [`16-apps--onlyoffice.sh`](scripts/16-apps--onlyoffice.sh) |
+| 16.2 | Visual Studio Code | Repo ufficiale Microsoft | [`16-apps--vscode.sh`](scripts/16-apps--vscode.sh) |
+| 16.3 | Ferdium (Discord/WhatsApp/Telegram) | Flatpak | [`16-apps--ferdium.sh`](scripts/16-apps--ferdium.sh) |
+| 16.4 | TeamSpeak | Archivio autonomo da teamspeak.com | nessuno: istruzioni sotto |
+| 16.5 | Code Caged (VS Code in sandbox) | Flatpak dal remote del progetto | [`16-apps--codecaged.sh`](scripts/16-apps--codecaged.sh) |
+
+Yakuake, Kate e KeePassXC sono nel software di base (§5).
+
+### 16.0 Prerequisiti
+
+#### 16.0.1 Flathub
+
+```bash
+sudo bash scripts/16-apps--0-1-flathub.sh
+```
+
+Le app Flatpak di questa guida arrivano da [Flathub](https://flathub.org). Fedora preinstalla il remote `flathub`, ma **spento** (pacchetto `fedora-flathub-remote`), e `fedora-third-party disable` della §6 lo lascia così. Per questo il classico `flatpak remote-add --if-not-exists flathub …` da solo non basta: trova il remote già presente, non lo riaccende, e l'installazione fallisce con `Can't fetch summary from disabled remote 'flathub'`. Lo script aggiunge il remote se manca e lo abilita (`flatpak remote-modify --enable flathub`).
+
+Gli script che installano Flatpak (§16.1, §16.3, §16.5, §50.2–§50.5) fanno comunque lo stesso controllo da soli, quindi funzionano anche lanciati singolarmente. Rilanciare lo script della §6 non spegne di nuovo Flathub.
+
+#### 16.0.2 Font
+
+```bash
+sudo bash scripts/16-apps--0-2-fonts.sh
+```
+
+I "core fonts" Microsoft (Arial, Times New Roman, Courier New, Verdana, Georgia, Trebuchet, Comic Sans, Impact, Andale Mono, Webdings) non si possono ridistribuire, quindi nessun repository li pubblica già pronti. RPM Fusion offre `lpf-mscore-fonts`, una ricetta che li costruisce in locale. Lo script fa lo stesso **senza abilitare RPM Fusion** (§6):
+
+1. scarica il solo `lpf-mscore-fonts` dal repo RPM Fusion nonfree, con un repo temporaneo valido solo per quel `dnf download`;
+2. ne verifica la firma con la chiave RPM Fusion presa dal pacchetto Fedora `distribution-gpg-keys`, usando un portachiavi temporaneo: la chiave non entra nel portachiavi di sistema;
+3. ne estrae lo spec `ms-core-fonts` e le configurazioni fontconfig, poi scarica i font originali da SourceForge verificandone gli SHA-256 fissati nello script. I file `.exe` non vengono eseguiti: sono archivi da cui `cabextract` estrae i font. I 7 file corefonts coincidono con il PKGBUILD AUR `ttf-ms-fonts`. `EUupdate.EXE`, che porta Arial, Times, Trebuchet e Verdana aggiornati, coincide con l'MD5 pubblicato da SourceForge;
+4. costruisce con `rpmbuild`, da utente normale, 12 veri RPM `ms-core-*-fonts` e li installa. `lpf` e `lpf-mscore-fonts` non vengono installati.
+
+I font finiscono in `/usr/share/fonts/ms-core`, visibili anche alle app Flatpak come OnlyOffice. Sono RPM normali: si rimuovono con `sudo dnf remove 'ms-core-*'`. dnf5 avvisa `skipped OpenPGP checks` perché i pacchetti costruiti in locale non sono firmati: l'integrità è garantita dai controlli dei passi 2 e 3. Per installare solo Carlito e Caladea, senza i font Microsoft: `sudo MS_FONTS=no bash scripts/16-apps--0-2-fonts.sh`.
+
+Calibri e Cambria (font "ClearType" di Office) non fanno parte dei core fonts. Lo script installa `google-carlito-fonts` e `google-crosextra-caladea-fonts`, metricamente compatibili: `fc-match Calibri` → Carlito. I documenti mantengono quindi la stessa impaginazione.
+
+### 16.1 OnlyOffice
+
+```bash
+sudo bash scripts/16-apps--onlyoffice.sh
+```
+
+OnlyOffice Desktop Editors, Flatpak da Flathub (`org.onlyoffice.desktopeditors`). Usa i font di sistema: con quelli della §16.0.2 i documenti Office mantengono l'impaginazione originale.
+
+### 16.2 Visual Studio Code
+
+```bash
+sudo bash scripts/16-apps--vscode.sh
+```
+
+Pacchetto `code` dal repo ufficiale Microsoft, nativo e non Flatpak: la sandbox ostacolerebbe terminale integrato, toolchain e debugger. Per Remote-SSH c'è in più la versione in sandbox della §16.5. Lo script importa la chiave Microsoft solo se l'impronta coincide con quella fissata nello script, poi scrive `/etc/yum.repos.d/vscode.repo` con `gpgcheck=1` legato a quella chiave. Da lì VS Code si aggiorna con `dnf`, insieme al sistema. Verificato il 15/11/2026 su Fedora 45 (`code` 1.146.0).
+
+### 16.3 Ferdium
+
+```bash
+sudo bash scripts/16-apps--ferdium.sh
+```
+
+Flatpak da Flathub (`org.ferdium.Ferdium`): raccoglie Discord, WhatsApp, Telegram e altri servizi di messaggistica in un'unica finestra.
+
+### 16.4 TeamSpeak
+
+Nessuno script: il client non ha un repository. Si scarica l'archivio da [teamspeak.com/en/downloads](https://teamspeak.com/en/downloads/) e si estrae in una cartella della home: non richiede installazione via package manager.
+
+### 16.5 Code Caged
+
+```bash
+sudo bash scripts/16-apps--codecaged.sh
+```
+
+[Code Caged](https://github.com/davidedg/codecaged) è il VS Code ufficiale Microsoft in un Flatpak con permessi minimi e fissi (`io.github.davidedg.CodeCaged`): rete, Wayland e GPU, nient'altro. Niente home, X11, audio, agent SSH/GPG, portachiavi KWallet né comandi sull'host. Serve a contenere un'estensione compromessa quando si lavora con Remote-SSH: le estensioni "UI" girano comunque in locale, e con il VS Code nativo della §16.2 avrebbero tutti i diritti dell'utente. Le due installazioni convivono, con dati separati: quello nativo per lo sviluppo locale, Code Caged per le macchine remote.
+
+Il Flatpak non contiene VS Code: è un `extra-data` che Flatpak scarica da Microsoft all'installazione e verifica con lo SHA-256 del manifest. Lo script attiva Flathub (§16.0.1), da cui arriva il runtime `org.freedesktop.Sdk`, e aggiunge il remote `codecaged` solo se l'impronta della chiave incorporata nel `.flatpakrepo` coincide con quella fissata nello script (`18E6 0CA9 D582 188F 8254 614D 7907 58E0 B15C FDFD`, la stessa del README del progetto). Da lì si aggiorna con `flatpak update` o Discover, e i permessi restano quelli del manifest.
+
+Lo script affida a Code Caged anche i link `vscode://` (accesso a GitHub, "Open in VS Code") dell'utente, in `~/.config/mimeapps.list`: la voce vale anche se il VS Code nativo della §16.2 è installato, prima o dopo. Per lasciarli al nativo: `sudo CODECAGED_URL_HANDLER=no bash scripts/16-apps--codecaged.sh`, e se la voce c'è già, `xdg-mime default code-url-handler.desktop x-scheme-handler/vscode` da utente.
+
+Verificato il 29/11/2026 in un container Fedora 45: remote, impronta della chiave, installazione con download da Microsoft e voce in `mimeapps.list`.
+
+Cose da sapere:
+
+- SSH usa solo chiavi e config in `~/.var/app/io.github.davidedg.CodeCaged/.ssh/`: conviene una chiave dedicata agli host di sviluppo.
+- I token (es. accesso a GitHub) sono salvati nella cartella dati dell'app (`--password-store=basic`), non in KWallet.
+- Il terminale integrato è una shell **dentro** la sandbox, non quella dell'host; con Remote-SSH i terminali si aprono sull'host remoto come al solito.
+- I file fuori dalla sandbox si aprono uno alla volta dal selettore file (portale documenti).
+
+Script: [`scripts/16-apps--*.sh`](scripts/) (uno per programma, vedi tabella)
+
+---
+
+## 17. KDE: Servizi di Sessione
+
+Il gruppo `kde-desktop` di Fedora installa e avvia al login alcuni servizi che qui non servono. Lo script ne spegne due; ogni voce si sceglie con una variabile:
+
+```bash
+sudo bash scripts/17-kde-session.sh
+```
+
+| Voce | Default | Cosa fa lo script | Variabile |
+|---|---|---|---|
+| **Promemoria del calendario e Akonadi** | spenti | `kalendarac` (pacchetto `akonadi-calendar`) parte al login e avvia Akonadi, il motore dati di KMail, Kontact e KOrganizer, con un suo database MariaDB e una decina di agenti di posta: circa 370 MiB di memoria e 18 processi, anche senza usare quei programmi (misurato sulla VM di prova, Plasma 6.8.3). Lo script scrive `Autostart=false` in `~/.config/kalendaracrc`, la condizione di avvio di kalendarac. Akonadi resta installato e parte solo aprendo uno dei programmi PIM. | `KDE_PIM=on` lo riattiva |
+| **KDE Connect** | rimosso | Collega il telefono al PC (notifiche, appunti, file, telecomando). Senza l'app sul telefono non fa nulla. Non basta toglierlo dall'autostart: il demone lo attiva D-Bus al login. Lo script rimuove `kde-connect` e `kdeconnectd` (con le dipendenze rimaste senza uso, circa 10 MiB); si riprende con `sudo dnf install kde-connect`. | `KDE_CONNECT=keep` lo lascia |
+
+Le impostazioni valgono dal prossimo login. Restano accesi, per scelta: il notificatore di Discover (aggiornamenti), abrt-applet (segnalazione dei crash di Fedora), DrKonqi (quelli di KDE) e Baloo (ricerca dei file in Dolphin e KRunner).
+
+Verificato e lasciato com'è:
+
+- **Baloo** su Fedora 45 non indicizza tutta la home ma solo `Documents`, `Pictures`, `Videos` e `Music` (`balooctl6 config list includeFolders`): `~/Games` (§1.4) e i download restano già fuori, senza esclusioni da aggiungere. Per cambiare le cartelle: Impostazioni di sistema → Ricerca → Ricerca file.
+- **localsearch** (l'indicizzatore di GNOME) è installato come dipendenza debole di GTK 3, ma in Plasma non parte: la sua voce di autostart ha `X-systemd-skip=true`.
+- **Plugin `gamecontroller` di KWin**: trasformerebbe il controller in tastiera e mouse sul desktop (A = Invio, levette = puntatore), ma è spento di default (`EnabledByDefault: false`).
+
+Script: [`scripts/17-kde-session.sh`](scripts/17-kde-session.sh)
+
+---
+
+## 50. Gaming
+
+Uno script per launcher, `50-gaming--<nome>.sh`: sono indipendenti e si lanciano solo per i launcher che servono. Steam (§50.0.1) va per primo, per questo il suo script ha il prefisso `0-1`: stabilisce la baseline Proton/32 bit e porta GameMode e MangoHud. Tutti insieme:
+
+```bash
+for s in scripts/50-gaming--*.sh; do sudo bash "$s"; done
+```
+
+| § | Launcher | Metodo | Script |
+|---|---|---|---|
+| 50.0.1 | Steam, GameMode, MangoHud | Nativo da negativo17 | [`50-gaming--0-1-steam.sh`](scripts/50-gaming--0-1-steam.sh) |
+| 50.1 | Lutris | Nativo Fedora | [`50-gaming--lutris.sh`](scripts/50-gaming--lutris.sh) |
+| 50.2 | Heroic Games Launcher (Epic/GOG/Amazon) | Flatpak | [`50-gaming--heroic.sh`](scripts/50-gaming--heroic.sh) |
+| 50.3 | Bottles (prefissi Wine isolati) | Flatpak | [`50-gaming--bottles.sh`](scripts/50-gaming--bottles.sh) |
+| 50.4 | Faugus Launcher | Flatpak | [`50-gaming--faugus.sh`](scripts/50-gaming--faugus.sh) |
+| 50.5 | ProtonPlus | Flatpak | [`50-gaming--protonplus.sh`](scripts/50-gaming--protonplus.sh) |
+| 50.6 | Giocare: opzioni di lancio, Proton, HDR | Solo testo | — |
+
+I Flatpak arrivano da Flathub: ogni script lo attiva da solo se serve (§16.0.1). I dati dei launcher vanno in `~/Games`, che è già un subvolume dedicato (§1.4).
+
+### 50.0 Prerequisiti
+
+#### 50.0.1 Steam
+
+```bash
+sudo bash scripts/50-gaming--0-1-steam.sh
+```
+
+Nativo da negativo17 (§6), mai Flatpak. Lo script installa anche GameMode e MangoHud. La libreria predefinita (`~/.local/share/Steam/steamapps`) è già un subvolume dedicato (§1.4): non serve aggiungere altre cartelle libreria.
+
+- Dall'aggiornamento stabile dell'11/11/2026 il **client Linux è a 64 bit** e gira in un container Steam Runtime. Le librerie a 32 bit restano obbligatorie (giochi a 32 bit, parti di Steam Runtime 1): il pacchetto `steam` porta le sue dipendenze i686, ma **non** `nvidia-driver-libs.i686`, che installa §10. Senza, Steam dà "GLX error".
+- Il container usa le librerie NVIDIA dell'host: dopo un aggiornamento del driver va riavviato il sistema (§10).
+
+### 50.1 Lutris
+
+```bash
+sudo bash scripts/50-gaming--lutris.sh
+```
+
+Pacchetto nativo dei repo Fedora.
+
+### 50.2 Heroic Games Launcher
+
+```bash
+sudo bash scripts/50-gaming--heroic.sh
+```
+
+Epic, GOG e Amazon. Flatpak `com.heroicgameslauncher.hgl`; la libreria predefinita è `~/Games/Heroic`, quindi già nel subvolume dei giochi.
+
+### 50.3 Bottles
+
+```bash
+sudo bash scripts/50-gaming--bottles.sh
+```
+
+Prefissi Wine isolati, uno per programma. Flatpak `com.usebottles.bottles`.
+
+### 50.4 Faugus Launcher
+
+```bash
+sudo bash scripts/50-gaming--faugus.sh
+```
+
+Avvia giochi Windows con umu-launcher (Proton fuori da Steam). Flatpak `io.github.Faugus.faugus-launcher`, che porta con sé umu-launcher. Il COPR `psychaos/faugus-launcher` non si usa: al 14/11/2026 ha solo una build fc42, e il suo `umu-launcher` richiede Python 3.13, quindi su Fedora 45 non si installa.
+
+### 50.5 ProtonPlus
+
+```bash
+sudo bash scripts/50-gaming--protonplus.sh
+```
+
+Scarica e aggiorna versioni alternative di Proton, Wine, DXVK e VKD3D (es. Proton-GE) per Steam, Lutris, Heroic e Bottles, sia nativi sia Flatpak. Flatpak `com.vysp3r.ProtonPlus`.
+
+### 50.6 Giocare: opzioni di lancio, Proton, HDR
+
+Niente script: sono impostazioni per gioco, in Steam → clic destro sul gioco → *Proprietà* → *Opzioni di avvio*. Le variabili vanno prima di `%command%`, i programmi che avvolgono il gioco subito prima.
+
+**Base.** GameMode e MangoHud li installa §50.0.1:
+
+```text
+gamemoderun mangohud %command%
+```
+
+GameMode alza le prestazioni di CPU e processo solo mentre il gioco gira. MangoHud mostra FPS, tempo di frame e temperature: si nasconde e si mostra con **Shift destro + F12**.
+
+**Quale Proton.** Il Proton di Valve (quello predefinito di Steam) va bene per la maggior parte dei giochi. **GE-Proton**, scaricato con ProtonPlus (§50.5) e scelto per gioco in *Proprietà* → *Compatibilità*, serve per due cose che il Proton di Valve non documenta: l'HDR con il driver Wayland e l'aggiornamento automatico del DLSS.
+
+**NVAPI (DLSS, Reflex) è già attivo.** Il Proton di Valve offre solo l'opzione per spegnerlo (`PROTON_DISABLE_NVAPI`): le vecchie `PROTON_ENABLE_NVAPI=1` e `DXVK_ENABLE_NVAPI=1` che si trovano nelle guide non servono.
+
+**NTSync è già attivo.** È la sincronizzazione dei thread di Windows fatta dal kernel invece che da Wine: meno lavoro per la CPU e tempi di frame più regolari. Lo usano sia il Proton di Valve sia GE-Proton, appena trovano `/dev/ntsync`. Il modulo lo carica all'avvio `ntsync-autoload`, che arriva con Steam (§50.0.1), e `99-verify.sh` controlla che il device sia apribile dal tuo utente. Se un gioco ha problemi, `PROTON_NO_NTSYNC=1 %command%` lo spegne per quel gioco.
+
+**HDR nei giochi.** Con GE-Proton l'HDR passa dal driver Wayland di Wine e viene rilevato da solo: serve l'HDR acceso in Plasma su quel monitor (§12.2) e un gioco che lo supporti (DirectX 11 tramite DXVK, DirectX 12 tramite VKD3D-Proton):
+
+```text
+PROTON_ENABLE_WAYLAND=1 gamemoderun mangohud %command%
+```
+
+Le vecchie `PROTON_ENABLE_HDR=1` e `PROTON_USE_HDR=1` non servono più. `DXVK_NO_HDR=1` nasconde l'HDR al gioco, se ne sbaglia la resa.
+
+| Variabile | Proton | Effetto |
+|---|---|---|
+| `PROTON_ENABLE_WAYLAND=1` | GE-Proton | driver Wayland di Wine: finestra nativa Wayland e HDR |
+| `PROTON_DLSS_UPGRADE=1` | GE-Proton | scarica e usa le DLL DLSS più recenti; con un valore (es. `="310.2"`) una versione precisa |
+| `PROTON_ENABLE_NGX_UPDATER=1` | GE-Proton | con driver R620 o successivi lascia aggiornare il DLSS all'updater NGX del driver |
+| `PROTON_NO_NTSYNC=1` | entrambi | spegne NTSync per quel gioco |
+| `PROTON_DISABLE_NVAPI=1` | entrambi | spegne NVAPI, per i rari giochi che si bloccano con DLSS o Reflex |
+| `DXVK_NO_HDR=1` | entrambi | non annuncia l'HDR al gioco |
+
+Fonti: README di [Proton](https://github.com/ValveSoftware/Proton) e di [GE-Proton](https://github.com/GloriousEggroll/proton-ge-custom) (GE-Proton 11-15, novembre 2026). Le variabili cambiano spesso tra una versione e l'altra: in caso di dubbio fa fede il README della versione in uso.
+
+**gamescope** (opzionale, non installato dagli script) è il compositor di Valve, quello di Steam Deck: avvia il gioco in una finestra a risoluzione e refresh fissati, con un suo HDR. Serve solo se un gioco non gestisce bene risoluzione o refresh. `sudo dnf install gamescope`; il pacchetto Fedora ha già il permesso per la priorità in tempo reale (`--rt`), quindi niente `setcap`. Opzioni di lancio, per esempio: `gamescope -W 3840 -H 2160 -r 240 --hdr-enabled -- %command%`. Dentro gamescope non si aggiunge `PROTON_ENABLE_WAYLAND`.
+
+Script: [`scripts/50-gaming--*.sh`](scripts/) (uno per launcher, vedi tabella; §50.6 non ha script)
+
+---
+
+## 99. Checklist di Verifica Finale
+
+```bash
+sudo bash scripts/99-verify.sh
+```
+
+Lo script legge e basta, non modifica nulla. Per ogni controllo stampa una riga:
+
+- `[ OK ]`: come lo lasciano gli script della guida;
+- `[ERR ]`: il sistema è diverso da così. Lo script conta gli errori e, se ce n'è almeno uno, esce con codice 1;
+- `[NOTA]`: da guardare, ma non è un guasto: riavvio in sospeso dopo un aggiornamento, file `.rpmnew`/`.rpmsave` in `/etc`, unità utente fallite, avvisi di `virt-host-validate`.
+
+I componenti opzionali (swap su disco §2.4, font §16.0.2, gaming §50, virtualizzazione §14) si controllano solo se installati. La sezione NVIDIA si salta se non c'è una scheda NVIDIA, per esempio in una VM di prova. Con `sudo VERBOSE=1 bash scripts/99-verify.sh` lo script stampa anche l'output completo di `lsblk`, `snapper ls`, `nvidia-smi`, `dkms status` e `virt-host-validate`.
+
+La tabella elenca i comandi per ripetere a mano ogni controllo:
+
+| Area | Comando | Atteso |
+|---|---|---|
+| Btrfs | `lsblk -f` | `btrfs` su `nvme1n1p2`, subvolumi montati, nessuna `/boot` separata |
+| Mount | `findmnt --verify`, `findmnt --mountpoint <percorso>` | ogni riga di `/etc/fstab` montata, salvo swap e `noauto` |
+| Snapper | `snapper ls && snapper -c home ls` | configurazioni `root`/`home` attive (§9) |
+| Swap | `swapon --show` | `/dev/zram0` con priorità 100; se hai fatto §2.4, anche `/var/swap/swapfile` con priorità più bassa |
+| Subvolumi giochi | `findmnt --mountpoint ~/Games`, `findmnt --mountpoint ~/.local/share/Steam/steamapps` (uno alla volta: con due argomenti `findmnt` li legge come sorgente e destinazione) | montati da `[/games]` e `[/steam]`, con `chattr +C` (§1.4) |
+| Secure Boot | `mokutil --sb-state` | `SecureBoot enabled` |
+| Chiave MOK | `mokutil --test-key /var/lib/dkms/mok.pub` | `is already enrolled` (se manca dopo un aggiornamento del BIOS: §7.1) |
+| Chiavi Microsoft 2023 | `mokutil --kek`, `mokutil --db` | `Microsoft Corporation KEK 2K CA 2023` e `Microsoft UEFI CA 2023`; se mancano è solo una nota (§7.2) |
+| SELinux | `getenforce`, `getsebool domain_kernel_load_modules` | `Enforcing`, `on` (§11) |
+| Orologio | `timedatectl` | `RTC in local TZ: no`: orologio hardware in UTC, come Windows (§1.1) |
+| Formati regionali | `localectl status` | `LANG` inglese, `LC_TIME` = `en_GB.UTF-8`, `LC_MONETARY`, `LC_PAPER`, ecc. = `it_IT.UTF-8` (§4) |
+| Repository | `fedora-third-party query`, `rpm -q rpmfusion-free-release` | repo di terze parti disattivati, RPM Fusion assente, `excludepkgs` su `fedora-multimedia` (§6) |
+| COPR | `grep -r includepkgs /etc/dnf/repos.override.d` | una riga `includepkgs` per ogni COPR attivo (§6) |
+| Codec | `rpm -q ffmpeg --qf '%{vendor}'` | `negativo17.org` |
+| GPU | `nvidia-smi` | driver e RTX 5080 rilevati |
+| Modulo NVIDIA | `dkms status`, `modinfo -k <kernel> -F license nvidia`, `modinfo -k <kernel> -F signer nvidia` | `Dual MIT/GPL` e signer = CN della MOK per il kernel in esecuzione e per quello del prossimo avvio (`grubby --default-kernel`), che deve esserci **prima** di riavviare (§10) |
+| Driver caricato | `cat /sys/module/nvidia/version`, `modinfo -F version nvidia` | stessa versione; se diversa, il driver è stato aggiornato e manca il riavvio |
+| Sospensione NVIDIA | `grep -E 'PreserveVideo|TemporaryFile' /proc/driver/nvidia/params`, `df -h /var/tmp` | `PreserveVideoMemoryAllocations: 1`, `TemporaryFilePath: "/var/tmp"`, almeno 17 GB liberi (§10) |
+| VA-API | `rpm -q libva-nvidia-driver`, `vainfo` | pacchetto installato, `VA-API NVDEC driver` con l'elenco dei profili (§10) |
+| Riga di comando | `cat /proc/cmdline` | contiene `rd.driver.blacklist=nouveau`, nessun `nomodeset` (§10.1) |
+| Flathub | `flatpak remotes` | `flathub` presente, non `disabled` (§16.0.1) |
+| Font | `fc-match 'Times New Roman'`, `fc-match Calibri` | `Times.ttf`, `Carlito` (§16.0.2) |
+| Kernel | `uname -r`, `grubby --default-kernel` | kernel CachyOS attivo (o stock in fallback); predefinito l'ultimo CachyOS installato (§11) |
+| Lockdown | `cat /sys/kernel/security/lockdown` | `[integrity]` su entrambi i kernel (§11) |
+| zswap | `cat /sys/module/zswap/parameters/enabled` | `N` su entrambi i kernel: lo swap è solo zram (§11) |
+| Firma kernel CachyOS | `sudo sbverify --cert /var/lib/dkms/mok.pem /boot/vmlinuz-<versione-cachyos>` | `Signature verification OK` per ogni kernel CachyOS (§11) |
+| Gaming | `rpm -q gamemode`, `ls -l /dev/ntsync` | GameMode installato (si attiva solo con un gioco in corso); `/dev/ntsync` presente e apribile dall'utente (§50) |
+| Virtualizzazione | `virt-host-validate qemu` | nessun `FAIL` (§14) |
+| Servizi falliti | `systemctl --failed`, `systemctl --user --failed` | vuoto (le unità utente fallite sono solo note) |
+| Configurazioni | `sudo find /etc -name '*.rpmnew' -o -name '*.rpmsave'` | idealmente vuoto: altrimenti confronta e unisci a mano |
+| Riavvio | `dnf needs-restarting` | nessun riavvio richiesto |
+
+Script: [`scripts/99-verify.sh`](scripts/99-verify.sh)
+
+---
+
+## Fonti e Crediti
+
+- Struttura/formato: [26zl/fedora-kde-setup](https://github.com/26zl/fedora-kde-setup)
+- Filesystem/Btrfs: [SysGuides/sysguides-snapper-fedora](https://github.com/SysGuides/sysguides-snapper-fedora), [grub-btrfs](https://github.com/Antynea/grub-btrfs), [guida Btrfs con /boot nel subvolume root](https://sysguides.com/fedora-44-full-disk-encryption-with-btrfs-snapshot-and-rollback-support) (ripresa senza cifratura)
+- Installer: [configurazione Anaconda (`anaconda.conf`, profili)](https://github.com/rhinstaller/anaconda/tree/main/data), [`liveinst`: kickstart non supportato sulle live](https://github.com/rhinstaller/anaconda/blob/main/data/liveinst/liveinst)
+- Codec, driver NVIDIA, Steam: [negativo17 — Multimedia](https://negativo17.org/multimedia/), [NVIDIA driver](https://negativo17.org/nvidia-driver/), [Changes to the NVIDIA driver packages (1/10/2026)](https://negativo17.org/changes-to-the-nvidia-driver-packages/), [Updates to the Steam package (21/5/2026)](https://negativo17.org/updates-to-the-steam-package/)
+- Steam client Linux a 64 bit: [GamingOnLinux, aggiornamento dell'11/11/2026](https://www.gamingonlinux.com/2026/11/steam-update-for-november-11-brings-a-64bit-linux-client-steam-achievement-sets-and-more/)
+- Font Microsoft: `lpf-mscore-fonts` di [RPM Fusion](https://rpmfusion.org) (solo lo spec), checksum incrociati con [AUR ttf-ms-fonts](https://aur.archlinux.org/packages/ttf-ms-fonts)
+- Firme RPM obbligatorie da Fedora 45: [Changes/Enforcing signature checking by default](https://fedoraproject.org/wiki/Changes/Enforcing_signature_checking_by_default)
+- Kernel gaming: [CachyOS/copr-linux-cachyos](https://github.com/CachyOS/copr-linux-cachyos), [firma MOK del kernel CachyOS su Fedora (gist)](https://gist.github.com/mikaeldui/bf3cd9b6932ff3a2d49b924def778ebb)
+- YubiKey U2F: [video guida](https://www.youtube.com/watch?v=6VSxwr09Rf0)
+- Tastiera: [ckb-next](https://github.com/ckb-next/ckb-next), fork [ckb-next-ddg](https://github.com/davidedg/ckb-next-ddg), [COPR davidedg/ckb-next-ddg](https://copr.fedorainfracloud.org/coprs/davidedg/ckb-next-ddg/)
+- Sensori Corsair: [OpenLinkHub](https://github.com/jurkovic-nikola/OpenLinkHub)
+- Mouse/webcam: [OpenLogi](https://github.com/AprilNEA/OpenLogi)
+- Cuffie: [Arctis Sound Manager](https://github.com/loteran/Arctis-Sound-Manager)
+- Editor: [Visual Studio Code su Linux](https://code.visualstudio.com/docs/setup/linux), [Code Caged](https://github.com/davidedg/codecaged)
+- Firewall: [Safing Portmaster](https://safing.io)
+- UPS: [Network UPS Tools](https://networkupstools.org)
+- Stampante: [HPLIP](https://developers.hp.com/hp-linux-imaging-and-printing)
+- Color management/HDR: [This Week in Plasma — ICC profiles + HDR](https://blogs.kde.org/2026/05/09/this-week-in-plasma-icc-profiles-%EF%B8%8F-hdr/)

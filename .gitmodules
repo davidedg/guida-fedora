@@ -1,0 +1,6 @@
+[submodule "vendor/grub-btrfs"]
+	path = vendor/grub-btrfs
+	url = https://github.com/Antynea/grub-btrfs
+[submodule "vendor/sysguides-snapper-fedora"]
+	path = vendor/sysguides-snapper-fedora
+	url = https://github.com/SysGuides/sysguides-snapper-fedora
