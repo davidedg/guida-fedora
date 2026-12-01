@@ -44,13 +44,41 @@ else
     "64595b5abc1080fba8610c5c34fab5863408e806aafe84653ca8575bed17d75a $SF/corefonts/the%20fonts/final/webdin32.exe"
   )
 
-  # xorg-x11-font-utils e fontconfig sono Requires dei pacchetti generati.
-  dnf install -y distribution-gpg-keys rpm-build cpio cabextract fontpackages-devel \
-    xorg-x11-font-utils fontconfig
+  # Strumenti di costruzione: chiave RPM Fusion, rpmbuild, cpio (estrazione di lpf-mscore-fonts),
+  # e i BuildRequires dello spec, cabextract e fontpackages-devel (fornito da fonts-rpm-macros).
+  # Le dipendenze dei pacchetti generati (fontconfig, xorg-x11-font-utils) le porta dnf.
+  # All'uscita, anche se lo script si ferma con un errore, si rimuovono solo quelli che lo script
+  # ha installato, non quelli già presenti (altrimenti un rilancio li troverebbe "già presenti").
+  BUILD_DEPS=(distribution-gpg-keys rpm-build cpio cabextract fontpackages-devel)
+  new_deps=()
+  for d in "${BUILD_DEPS[@]}"; do
+    rpm -q --whatprovides "$d" &>/dev/null || new_deps+=("$d")
+  done
+  tmp=""
+  cleanup() {
+    [ -n "$tmp" ] && rm -rf "$tmp"
+    [ "${#new_deps[@]}" -gt 0 ] || return 0
+    local rm_pkgs
+    mapfile -t rm_pkgs < <(rpm -q --whatprovides --qf '%{NAME}\n' "${new_deps[@]}" 2>/dev/null | sort -u)
+    [ "${#rm_pkgs[@]}" -gt 0 ] || return 0
+    # Se un altro pacchetto li richiede (es. lutris richiede cabextract), dnf remove toglierebbe
+    # anche quello ("Removing dependent packages"): la simulazione lo rivela e la rimozione si
+    # salta. Non basta rpm -e --test: non sa che le dipendenze orfane se ne vanno insieme.
+    local sim
+    sim="$(LC_ALL=C dnf remove --assumeno "${rm_pkgs[@]}" 2>&1 || true)"
+    if [[ "$sim" == *"Removing dependent packages"* ]]; then
+      warn "Strumenti di costruzione lasciati installati: altri pacchetti li richiedono (${rm_pkgs[*]})"
+      return 0
+    fi
+    info "Rimuovo gli strumenti di costruzione installati dallo script: ${rm_pkgs[*]}"
+    # dnf5 toglie anche le dipendenze rimaste orfane (clean_requirements_on_remove).
+    dnf remove -y "${rm_pkgs[@]}" || warn "Rimozione non riuscita: sudo dnf remove ${rm_pkgs[*]}"
+  }
+  trap cleanup EXIT
+  dnf install -y "${BUILD_DEPS[@]}"
   [ -f "$RF_KEY" ] || die "Chiave $RF_KEY assente in distribution-gpg-keys"
 
   tmp="$(mktemp -d)"
-  trap 'rm -rf "$tmp"' EXIT
   mkdir -p "$tmp/rpm" "$tmp/kr" "$tmp/x" "$tmp/top/SOURCES"
 
   # Solo download: il repo RPM Fusion esiste unicamente per questo comando.
@@ -77,7 +105,16 @@ else
   done
 
   chown -R "$REAL_USER:" "$tmp"
-  runuser -u "$REAL_USER" -- rpmbuild --define "_topdir $tmp/top" -bb "$lpfdir/ms-core-fonts.spec" >/dev/null
+  # Lo spec di RPM Fusion usa ancora le macro font obsolete (%_font_pkg): rpmbuild stampa
+  # "This package uses obsolete macros..." per ogni pacchetto e "absolute symlink" per i link
+  # fontconfig. Sono avvisi attesi, quindi l'output finisce in un log mostrato solo se la
+  # costruzione fallisce (succederà quando Fedora toglierà le macro da fonts-rpm-macros).
+  info "Costruisco i pacchetti ms-core-*-fonts con rpmbuild"
+  if ! runuser -u "$REAL_USER" -- rpmbuild --define "_topdir $tmp/top" -bb "$lpfdir/ms-core-fonts.spec" \
+      >"$tmp/rpmbuild.log" 2>&1; then
+    tail -n 30 "$tmp/rpmbuild.log" >&2
+    die "rpmbuild di ms-core-fonts fallito (ultime righe del log sopra)"
+  fi
   # Pacchetti costruiti in locale e non firmati: dnf5 lo segnala ("skipped OpenPGP checks"),
   # l'integrità è garantita dai controlli sopra.
   dnf install -y "$tmp"/top/RPMS/noarch/ms-core-*.rpm
