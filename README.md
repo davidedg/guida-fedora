@@ -157,7 +157,7 @@ I backup che lavorano per percorso (Veeam, restic) non rispettano i confini dei 
    ```
 
    Controllo: `vendor\grub-btrfs` e `vendor\sysguides-snapper-fedora` non devono essere vuote. Lo *Scarica ZIP* di GitHub **non** include i submodule.
-   - *Alternativa:* Fedora Media Writer (o Rufus in modalità DD) scrive un'immagine ISO in sola lettura, che non può ospitare altri file. In quel caso copia il repo su una **seconda chiavetta** FAT32/exFAT, oppure scaricalo direttamente nel live (`git clone` o `curl`) quando sarà pubblicato.
+   - *Alternativa:* Fedora Media Writer (o Rufus in modalità DD) scrive un'immagine ISO in sola lettura, che non può ospitare altri file. In quel caso copia il repo su una **seconda chiavetta** FAT32/exFAT, oppure clonalo direttamente nel live: `git clone --recurse-submodules https://github.com/davidedg/guida-fedora.git ~/Guida-Fedora`.
 
 ### 2.2 Installazione
 
@@ -166,6 +166,7 @@ I backup che lavorano per percorso (Veeam, restic) non rispettano i confini dei 
    ```bash
    cd /run/initramfs/live/Guida-Fedora     # chiavetta di avvio (Rufus, modalità ISO)
    # cd /run/media/liveuser/<CHIAVETTA>/Guida-Fedora   # se usi una seconda chiavetta
+   # cd ~/Guida-Fedora                                  # se l'hai clonato nel live
    sudo bash scripts/02a-live-prepare-installer.sh
    ```
 
