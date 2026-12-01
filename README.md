@@ -1061,7 +1061,7 @@ GameMode alza le prestazioni di CPU e processo solo mentre il gioco gira. MangoH
 
 **NVAPI (DLSS, Reflex) è già attivo.** Il Proton di Valve offre solo l'opzione per spegnerlo (`PROTON_DISABLE_NVAPI`): le vecchie `PROTON_ENABLE_NVAPI=1` e `DXVK_ENABLE_NVAPI=1` che si trovano nelle guide non servono.
 
-**NTSync è già attivo.** È la sincronizzazione dei thread di Windows fatta dal kernel invece che da Wine: meno lavoro per la CPU e tempi di frame più regolari. Lo usano sia il Proton di Valve sia GE-Proton, appena trovano `/dev/ntsync`. Il modulo lo carica all'avvio `ntsync-autoload`, che arriva con Steam (§50.0.1), e `99-verify.sh` controlla che il device sia apribile dal tuo utente. Se un gioco ha problemi, `PROTON_NO_NTSYNC=1 %command%` lo spegne per quel gioco.
+**NTSync è già attivo.** È la sincronizzazione dei thread di Windows fatta dal kernel invece che da Wine: meno lavoro per la CPU e tempi di frame più regolari. Lo usano sia il Proton di Valve sia GE-Proton, appena trovano `/dev/ntsync`. Il modulo lo carica all'avvio `ntsync-autoload`, che arriva con Steam (§50.0.1); lo script lo carica anche subito, senza aspettare il riavvio, e `99-verify.sh` controlla che il device sia apribile dal tuo utente. Se un gioco ha problemi, `PROTON_NO_NTSYNC=1 %command%` lo spegne per quel gioco.
 
 **HDR nei giochi.** Con GE-Proton l'HDR passa dal driver Wayland di Wine e viene rilevato da solo: serve l'HDR acceso in Plasma su quel monitor (§12.2) e un gioco che lo supporti (DirectX 11 tramite DXVK, DirectX 12 tramite VKD3D-Proton):
 

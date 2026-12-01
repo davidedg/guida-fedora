@@ -14,6 +14,11 @@ dnf repolist --enabled 2>/dev/null | grep -q '^fedora-multimedia ' \
 
 info "Steam (nativo da negativo17), GameMode, MangoHud"
 dnf install -y steam gamemode mangohud
+# ntsync-autoload (dipendenza consigliata di Steam) carica il modulo solo all'avvio: lo si carica
+# subito, così Proton trova /dev/ntsync anche prima del prossimo riavvio.
+if pkg_installed ntsync-autoload && [ ! -c /dev/ntsync ]; then
+  modprobe ntsync || warn "modprobe ntsync fallito: il modulo verrà caricato al prossimo avvio"
+fi
 # Il client è a 64 bit, ma Steam richiede ancora OpenGL/Vulkan a 32 bit ("GLX error" senza).
 pkg_installed nvidia-driver-libs.i686 \
   || warn "nvidia-driver-libs.i686 mancante: esegui sudo bash scripts/10-nvidia-driver.sh (§10)"
