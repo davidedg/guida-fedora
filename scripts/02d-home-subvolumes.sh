@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Sezione 2.5: subvolumi Btrfs per i dati giochi (§1.4), elencati in HOME_SUBVOLS (lib/common.sh,
-# formato subvolume:percorso relativo alla home; default games:Games
-# steam:.local/share/Steam/steamapps). Come 02c gira sul SISTEMA INSTALLATO, dopo il primo
-# avvio (l'utente nasce con plasma-setup), e prima di installare Steam e i launcher (§50).
+# Sezione 2.5: subvolumi Btrfs per i dati giochi (§1.4), elencati in
+# configs/btrfs/home-subvolumes.conf (subvolume e percorso relativo alla home; oggi
+# games -> ~/Games e steam -> ~/.local/share/Steam/steamapps). Come 02c gira sul SISTEMA
+# INSTALLATO, dopo il primo avvio (l'utente nasce con plasma-setup), e prima di installare
+# Steam e i launcher (§50).
 # Ogni subvolume sta a livello top (fratello di root/home, non annidato), quindi fuori dagli
 # snapshot di Snapper (§9), ed è montato via fstab solo nel percorso della home in cui l'app lo
 # cerca: nessuna config da cambiare nelle app, un solo percorso per file (SELinux coerente).
@@ -19,6 +20,7 @@ REAL_USER="${SUDO_USER:-$USER}"
 REAL_HOME="$(getent passwd "$REAL_USER" | cut -d: -f6)"
 [ "$(findmnt -no FSTYPE /)" = btrfs ] || die "/ non è Btrfs (§1.2)."
 FS_UUID="$(findmnt -no UUID /)"
+home_subvols_load
 
 # Punto di mount del livello top: la pulizia usa solo umount + rmdir, mai rm -rf, così un
 # umount fallito non può cancellare nulla nel filesystem.
@@ -33,14 +35,9 @@ info "Monto il livello top del filesystem Btrfs in $TOPDIR"
 mount -o subvolid=5 "UUID=$FS_UUID" "$TOPDIR"
 
 FSTAB_BACKED_UP=0
-for entry in $HOME_SUBVOLS; do
-  name="${entry%%:*}"
-  rel="${entry#*:}"
-  if [ -z "$name" ] || [ -z "$rel" ] || [ "$name" = "$entry" ]; then
-    warn "Voce HOME_SUBVOLS non valida: '$entry' (formato subvolume:percorso). Saltata."
-    continue
-  fi
-  target="$REAL_HOME/$rel"
+for i in "${!HOME_SUBVOL_NAMES[@]}"; do
+  name="${HOME_SUBVOL_NAMES[i]}"
+  target="$REAL_HOME/${HOME_SUBVOL_PATHS[i]}"
 
   src="$(findmnt --mountpoint "$target" -no SOURCE 2>/dev/null || true)"
   if [ -n "$src" ]; then

@@ -14,6 +14,7 @@ warn "Backrest: scarica l'ultimo binario dalla pagina ufficiale del progetto."
 
 echo
 warn "Nei backup restic escludi sempre i subvolumi dati giochi (§1.4):"
-for entry in $HOME_SUBVOLS; do
-  warn "  /home/${SUDO_USER:-$USER}/${entry#*:}"
+home_subvols_load
+for rel in "${HOME_SUBVOL_PATHS[@]}"; do
+  warn "  /home/${SUDO_USER:-$USER}/$rel"
 done

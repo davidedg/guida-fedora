@@ -85,12 +85,28 @@ repo_limit() {
   dnf config-manager setopt "$repo.includepkgs=$*"
 }
 
-# Subvolumi Btrfs per i dati giochi (§1.4): coppie "subvolume:percorso relativo alla home",
-# separate da spazi (i percorsi non possono contenere spazi). Ogni subvolume sta a livello
-# top del filesystem e viene montato SOLO in quel percorso. Usato da 02d-home-subvolumes.sh
-# (creazione, §2.5), dagli script di backup (esclusioni, §15) e da 99-verify.sh (verifica).
-# Per aggiungerne uno basta estendere la lista.
-HOME_SUBVOLS="${HOME_SUBVOLS:-games:Games steam:.local/share/Steam/steamapps}"
+# Subvolumi Btrfs per i dati giochi (§1.4): l'elenco sta in configs/btrfs/home-subvolumes.conf
+# (righe "<subvolume> <percorso relativo alla home>"). home_subvols_load lo legge e riempie
+# HOME_SUBVOL_NAMES e HOME_SUBVOL_PATHS (stesso indice); si ferma con die su una riga non
+# valida, così 02d (creazione, §2.5), i backup (§15) e 99-verify.sh vedono sempre la stessa lista.
+HOME_SUBVOLS_CONF=../configs/btrfs/home-subvolumes.conf   # relativo a scripts/ (cd negli script)
+home_subvols_load() {
+  local line name rel extra n=0
+  HOME_SUBVOL_NAMES=() HOME_SUBVOL_PATHS=()
+  [ -r "$HOME_SUBVOLS_CONF" ] || die "Manca $HOME_SUBVOLS_CONF (elenco dei subvolumi giochi, §1.4)."
+  while IFS= read -r line || [ -n "$line" ]; do
+    n=$((n + 1))
+    line="${line%%#*}"
+    read -r name rel extra <<<"$line" || true
+    [ -n "$name" ] || continue
+    [[ -n "$rel" && -z "$extra" && "$name" =~ ^[A-Za-z0-9._-]+$ && "$name" != . && "$name" != .. \
+       && "$rel" != /* && "/$rel/" != */../* && "/$rel/" != */./* ]] \
+      || die "$HOME_SUBVOLS_CONF, riga $n non valida: '$line' (formato: <subvolume> <percorso relativo alla home>)"
+    HOME_SUBVOL_NAMES+=("$name")
+    HOME_SUBVOL_PATHS+=("${rel%/}")
+  done < "$HOME_SUBVOLS_CONF"
+  [ "${#HOME_SUBVOL_NAMES[@]}" -gt 0 ] || warn "$HOME_SUBVOLS_CONF non elenca nessun subvolume."
+}
 
 # Chiave MOK (§7): creata da 02b, usata da DKMS per i moduli NVIDIA e dall'hook di firma
 # del kernel CachyOS (§11).

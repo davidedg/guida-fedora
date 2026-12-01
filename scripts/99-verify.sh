@@ -100,9 +100,10 @@ done
 raw snapper ls
 
 section "Subvolumi dati giochi (§2.5)"
-for entry in $HOME_SUBVOLS; do
-  name="${entry%%:*}"
-  target="$REAL_HOME/${entry#*:}"
+home_subvols_load
+for i in "${!HOME_SUBVOL_NAMES[@]}"; do
+  name="${HOME_SUBVOL_NAMES[i]}"
+  target="$REAL_HOME/${HOME_SUBVOL_PATHS[i]}"
   src="$(findmnt --mountpoint "$target" -no SOURCE 2>/dev/null)"
   if [[ "$src" != *"[/$name]" ]]; then
     fail "$target non è montato dal subvolume $name (sudo bash scripts/02d-home-subvolumes.sh)"

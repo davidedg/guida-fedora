@@ -51,7 +51,8 @@ ok "Veeam $(rpm -q veeam-nosnap --qf '%{version}') installato. Primo avvio: sudo
 
 echo
 warn "Nel job Veeam escludi sempre i subvolumi dati giochi (§1.4):"
-for entry in $HOME_SUBVOLS; do
-  warn "  /home/${SUDO_USER:-$USER}/${entry#*:}"
+home_subvols_load
+for rel in "${HOME_SUBVOL_PATHS[@]}"; do
+  warn "  /home/${SUDO_USER:-$USER}/$rel"
 done
 warn "Se il job non è cifrato, escludi anche $MOK_DIR/mok.key (chiave MOK, §7)."

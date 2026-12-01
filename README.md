@@ -130,11 +130,11 @@ Le librerie giochi sono voluminose, cambiano di continuo (patch, shader cache, D
 - **Un solo percorso per file**: niente mount doppio (es. `/games` + `~/Games`), che con SELinux farebbe alternare le etichette a ogni `restorecon` a seconda del percorso usato. Qui `restorecon` assegna sempre le etichette della home.
 - **Niente bind mount di sottocartelle** di un unico subvolume: richiederebbero di montarlo anche altrove, tornando al doppio percorso.
 
-I subvolumi non li crea l'installer perché l'utente KDE nasce solo al primo avvio (plasma-setup): un mount point in `/home/<utente>` creato prima rovinerebbe permessi e skeleton della home. Li crea `02d-home-subvolumes.sh` (§2.5) dalla lista `HOME_SUBVOLS` in [`scripts/lib/common.sh`](scripts/lib/common.sh) (coppie `subvolume:percorso`, attualmente `games:Games` e `steam:.local/share/Steam/steamapps`): per isolare un'altra cartella basta aggiungere una coppia e rilanciare lo script, con la cartella vuota o non ancora esistente (se contiene dati, spostali fuori prima e ricopiali dopo). Tutti hanno `chattr +C` (nessun copy-on-write: disattiva anche compressione e checksum su quei file).
+I subvolumi non li crea l'installer perché l'utente KDE nasce solo al primo avvio (plasma-setup): un mount point in `/home/<utente>` creato prima rovinerebbe permessi e skeleton della home. Li crea `02d-home-subvolumes.sh` (§2.5) dall'elenco in [`configs/btrfs/home-subvolumes.conf`](configs/btrfs/home-subvolumes.conf) (una riga per subvolume: nome e percorso relativo alla home, oggi `games Games` e `steam .local/share/Steam/steamapps`): per isolare un'altra cartella basta aggiungere una riga e rilanciare lo script, con la cartella vuota o non ancora esistente (se contiene dati, spostali fuori prima e ricopiali dopo). Tutti hanno `chattr +C` (nessun copy-on-write: disattiva anche compressione e checksum su quei file).
 
 > **Salvataggi Proton:** `steamapps/compatdata` contiene i prefissi Wine dei giochi, e con essi i salvataggi dei giochi senza Steam Cloud. Restano fuori da snapshot e backup come il resto della libreria: se un gioco non usa Steam Cloud, salvali a parte.
 
-I backup che lavorano per percorso (Veeam, restic) non rispettano i confini dei subvolumi come fa Snapper: i percorsi di `HOME_SUBVOLS` vanno esclusi esplicitamente (§15).
+I backup che lavorano per percorso (Veeam, restic) non rispettano i confini dei subvolumi come fa Snapper: i percorsi elencati in `home-subvolumes.conf` vanno esclusi esplicitamente (§15).
 
 ---
 
@@ -246,7 +246,7 @@ zram ha priorità 100, quindi il kernel usa prima zram e scrive sul disco solo q
 sudo bash scripts/02d-home-subvolumes.sh
 ```
 
-Crea i subvolumi dei dati giochi di §1.3/§1.4 (`games` → `~/Games`, `steam` → `~/.local/share/Steam/steamapps`), elencati in `HOME_SUBVOLS` in [`scripts/lib/common.sh`](scripts/lib/common.sh). Come `02c` gira sul **sistema installato**, perché l'utente nasce solo al primo avvio; va lanciato prima di Steam e dei launcher (§50), con le cartelle ancora vuote. Per ogni voce:
+Crea i subvolumi dei dati giochi di §1.3/§1.4 (`games` → `~/Games`, `steam` → `~/.local/share/Steam/steamapps`), elencati in [`configs/btrfs/home-subvolumes.conf`](configs/btrfs/home-subvolumes.conf). Come `02c` gira sul **sistema installato**, perché l'utente nasce solo al primo avvio; va lanciato prima di Steam e dei launcher (§50), con le cartelle ancora vuote. Per ogni voce:
 
 1. crea il subvolume a livello top, se non c'è;
 2. aggiunge la riga in `/etc/fstab` (con copia di sicurezza `fstab.bkp.<data>`) e lo monta nella home dell'utente che lancia `sudo`;
@@ -844,7 +844,7 @@ for s in scripts/15-backup--*.sh; do sudo bash "$s"; done
 | 15.2 | restic / Backrest | Backup incrementale cifrato, granulare, con interfaccia web (Backrest) | [`15-backup--restic.sh`](scripts/15-backup--restic.sh) |
 | 15.3 | MEGA / OneDrive / GDrive / Dropbox | Sync dei soli file più importanti (documenti, non l'intero sistema) | nessuno: istruzioni sotto |
 
-**Escludi sempre** i subvolumi dei giochi (§1.4: `~/Games`, `~/.local/share/Steam/steamapps` e ogni altra voce di `HOME_SUBVOLS`) da qualunque job di backup — verifica in particolare Veeam e restic, che lavorano per percorso e non rispettano automaticamente i confini dei subvolumi Btrfs come fa Snapper. Gli script stampano l'elenco dei percorsi da escludere. Se hai creato lo swap su disco (§2.4), escludi anche `/var/swap`.
+**Escludi sempre** i subvolumi dei giochi (§1.4: `~/Games`, `~/.local/share/Steam/steamapps` e ogni altra voce di `configs/btrfs/home-subvolumes.conf`) da qualunque job di backup — verifica in particolare Veeam e restic, che lavorano per percorso e non rispettano automaticamente i confini dei subvolumi Btrfs come fa Snapper. Gli script stampano l'elenco dei percorsi da escludere. Se hai creato lo swap su disco (§2.4), escludi anche `/var/swap`.
 
 **Segreti nel filesystem**: `/var/lib/dkms/mok.key` (chiave MOK, §7) apre la catena Secure Boot. Escludila dai backup non cifrati, oppure usa solo destinazioni cifrate (restic lo è sempre).
 
