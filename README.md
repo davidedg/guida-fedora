@@ -211,8 +211,7 @@ mokutil --sb-state           # atteso: SecureBoot enabled
 La compressione la applica l'installer (partizionamento automatico + `btrfs_compression` nel drop-in), quindi non serve più modificare `fstab` a mano. Se per qualche motivo mancasse:
 
 ```bash
-sudo sed -i.bkp '/ btrfs / s/subvol=[^ ,]*/&,compress=zstd:1/' /etc/fstab
-sudo reboot
+sudo sed -i.bkp '/ btrfs / s/subvol=[^ ,]*/&,compress=zstd:1/' /etc/fstab && sudo reboot
 ```
 
 ### 2.4 Swap su disco (opzionale)
@@ -255,9 +254,7 @@ Lo script fa tre cose:
 - **Residui della live:** rimuove `anaconda-live`, che serve solo a lanciare l'installer dalla sessione live e resta installato dopo l'installazione (con la sua unica dipendenza, `python3-dbus-next`).
 
 ```bash
-sudo bash scripts/03-first-boot.sh
-sudo dnf update -y
-sudo reboot
+sudo bash scripts/03-first-boot.sh && sudo dnf update -y && sudo reboot
 ```
 
 Script: [`scripts/03-first-boot.sh`](scripts/03-first-boot.sh)
@@ -392,8 +389,8 @@ mokutil --test-key /var/lib/dkms/mok.pub      # "... is already enrolled"
 Se la registrazione al primo avvio è stata saltata, rimettila in coda e riavvia:
 
 ```bash
-sudo mokutil --import /var/lib/dkms/mok.pub   # chiede una password temporanea: solo cifre
-sudo reboot                                   # MokManager: Enroll MOK -> Continue -> Yes -> password
+sudo mokutil --import /var/lib/dkms/mok.pub && sudo reboot   # password temporanea: solo cifre
+# al riavvio, MokManager: Enroll MOK -> Continue -> Yes -> password
 ```
 
 La password serve una sola volta, in MokManager, che legge la tastiera con il layout US: con solo cifre non ci sono sorprese.
@@ -469,11 +466,12 @@ case "$portmaster_version" in
     curl -fL --retry 3 -o /tmp/portmaster.rpm \
       "https://updates.safing.io/latest/linux_amd64/packages/Portmaster-${portmaster_version}-1.x86_64.rpm" &&
       sudo dnf install -y /tmp/portmaster.rpm
+    installed=$?
     rm -f /tmp/portmaster.rpm
+    # firewalld si spegne solo se Portmaster è installato (che lo esclude comunque: Conflicts=firewalld.service)
+    [ "$installed" -eq 0 ] && sudo systemctl disable --now firewalld && sudo reboot
     ;;
 esac
-sudo systemctl disable --now firewalld   # Portmaster lo esclude comunque (Conflicts=firewalld.service)
-sudo reboot
 ```
 
 - **Integrità**: il download è protetto solo da HTTPS. L'RPM non è firmato e né l'indice né l'URL ne pubblicano lo SHA-256: dnf5 avvisa `skipped OpenPGP checks`, ed è atteso.
@@ -547,8 +545,12 @@ Script: [`scripts/09-btrfs-snapper.sh`](scripts/09-btrfs-snapper.sh)
 La RTX 5080 (Blackwell) funziona solo con il modulo kernel **open**: il ramo "closed" non la supporta. Il driver arriva da negativo17 (§6) come normali pacchetti RPM. Si aggiorna con `dnf`, ogni aggiornamento ha i suoi snapshot Snapper prima e dopo (§9), e non c'è nessun installer `.run`.
 
 ```bash
-sudo bash scripts/10-nvidia-driver.sh
-sudo reboot
+sudo bash scripts/10-nvidia-driver.sh && sudo reboot
+```
+
+Dopo il riavvio:
+
+```bash
 nvidia-smi
 vainfo
 ```
@@ -608,8 +610,12 @@ Script: [`scripts/10-nvidia-driver.sh`](scripts/10-nvidia-driver.sh)
 ## 11. Kernel Gaming: CachyOS
 
 ```bash
-sudo bash scripts/11-cachyos-kernel.sh
-sudo reboot
+sudo bash scripts/11-cachyos-kernel.sh && sudo reboot
+```
+
+Dopo il riavvio:
+
+```bash
 uname -r                              # deve contenere "cachyos"
 cat /sys/kernel/security/lockdown     # atteso: none [integrity] confidentiality
 cat /sys/module/zswap/parameters/enabled   # atteso: N
