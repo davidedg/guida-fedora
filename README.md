@@ -190,6 +190,15 @@ I backup che lavorano per percorso (Veeam, restic) non rispettano i confini dei 
 
 ### 2.3 Verifica post-installazione
 
+Dopo il riavvio la copia del repo usata nel live non è più a portata di mano: clonalo di nuovo nella home, **con i submodule** (servono a §9). Da qui in poi tutti gli script si lanciano da questa cartella.
+
+```bash
+git clone --recurse-submodules https://github.com/davidedg/guida-fedora.git ~/Guida-Fedora
+cd ~/Guida-Fedora
+```
+
+Poi controlla il sistema installato:
+
 ```bash
 sudo btrfs filesystem show /
 lsblk -p -o NAME,SIZE,FSTYPE,MOUNTPOINTS
@@ -213,8 +222,7 @@ Fedora usa come swap solo **zram**: un dispositivo compresso che sta in RAM (8 G
 Su Btrfs lo swap su file si può fare, con due vincoli: il file dev'essere senza copy-on-write e senza compressione, e il subvolume che lo contiene **non può essere snapshottato** finché lo swap è attivo. Per questo lo script crea un subvolume dedicato a livello top, come quelli dei giochi (§1.4), fuori da `root` e quindi da Snapper.
 
 ```bash
-sudo bash scripts/02c-swap-subvolume.sh                  # swapfile da 16 GB
-sudo SWAP_SIZE=32G bash scripts/02c-swap-subvolume.sh    # altra dimensione
+sudo SWAP_SIZE=32G bash scripts/02c-swap-subvolume.sh    # senza SWAP_SIZE: 16 GB (default)
 swapon --show                                            # zram0 (PRIO 100) e /var/swap/swapfile (PRIO 10)
 ```
 
