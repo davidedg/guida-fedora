@@ -363,7 +363,7 @@ Cosa fa, in ordine:
 | Esclusione | Perché |
 |---|---|
 | `akmod-nvidia`, `kmod-nvidia` | Il modulo NVIDIA deve arrivare solo da `dkms-nvidia` (§10). Senza esclusione, `dnf install nvidia-driver` sceglie akmod come provider di `nvidia-kmod` (`kmod-nvidia` è solo un metapacchetto che richiede akmod). |
-| `mesa*` | negativo17 ricompila Mesa con **Epoch 1**: la sua versione vincerebbe sempre, anche quando Fedora ne pubblica una più recente. Il confronto degli spec 26.2.6 mostra una sola differenza funzionale, `-Dvideo-codecs=all`: H.264, H.265 e VC-1 in hardware nei driver video di Mesa (VA-API e Vulkan Video per AMD, Intel e nouveau/NVK). Qui non serve: con il driver NVIDIA la decodifica e la codifica hardware passano da NVDEC/NVENC del driver (`nvidia-driver-cuda-libs`), non da Mesa (ffmpeg, mpv e OBS direttamente, i browser tramite VA-API con `libva-nvidia-driver`, §10), e il 5900X non ha grafica integrata. Con la Mesa di Fedora anche il fallback grafico (llvmpipe, §10.1) resta aggiornato. |
+| `mesa*` | negativo17 ricompila Mesa con **Epoch 1**: la sua versione vincerebbe sempre, anche quando Fedora ne pubblica una più recente. Il confronto degli spec 26.2.6 mostra una sola differenza funzionale, `-Dvideo-codecs=all`: H.264, H.265 e VC-1 in hardware nei driver video di Mesa (VA-API e Vulkan Video per AMD, Intel e nouveau/NVK). Qui non serve: con il driver NVIDIA la decodifica e la codifica hardware passano da NVDEC/NVENC del driver (`nvidia-driver-cuda-libs`), non da Mesa (ffmpeg, mpv e OBS direttamente, i browser tramite VA-API con `libva-nvidia-driver`, §10), e il 5900X non ha grafica integrata. Con la Mesa di Fedora anche il fallback grafico (llvmpipe, §10) resta aggiornato. |
 
 > **Epoch 1 anche su altri pacchetti.** `libva`, `mpv`, `libheif`, `openh264`, `intel-mediasdk` e `xeve`/`xevd` restano quelli di negativo17 anche quando Fedora ne pubblica di più recenti: i loro aggiornamenti, anche di sicurezza, arrivano quando li ricompila negativo17. È il prezzo del repository unico. Per vederli: `rpm -qa --qf '%{epoch} %{name} %{vendor}\n' | grep negativo17`.
 
@@ -418,7 +418,7 @@ Un aggiornamento del BIOS può riportare il firmware alle impostazioni di fabbri
 
 - GRUB mostra `bad shim signature` e `you need to load the kernel first`, poi *Press any key to continue*;
 - premuto un tasto, compare il menu di GRUB, che resta fermo: non passa da solo a un altro kernel;
-- scegli un kernel Fedora (senza `cachyos` nel nome): parte, ma il modulo NVIDIA viene rifiutato e il desktop usa simpledrm (§10.1).
+- scegli un kernel Fedora (senza `cachyos` nel nome): parte, ma il modulo NVIDIA viene rifiutato e il desktop usa simpledrm (§10).
 
 Da lì:
 
@@ -551,7 +551,7 @@ Script: [`scripts/09-btrfs-snapper.sh`](scripts/09-btrfs-snapper.sh)
 
 ## 10. Driver GPU NVIDIA (RTX 5080)
 
-La RTX 5080 (Blackwell) funziona solo con il modulo kernel **open**: il ramo "closed" non la supporta. Il driver arriva da negativo17 (§6) come normali pacchetti RPM. Si aggiorna con `dnf`, ogni aggiornamento ha i suoi snapshot Snapper prima e dopo (§9), e non c'è nessun installer `.run`.
+La RTX 5080 (Blackwell) funziona solo con il modulo kernel **open**. Il driver arriva da negativo17 (§6) come normali pacchetti RPM e si aggiorna con `dnf`, con gli snapshot Snapper prima e dopo (§9). **Mai** il `.run` di NVIDIA né `akmod-nvidia` (escluso dal repo, §6).
 
 ```bash
 sudo bash scripts/10-nvidia-driver.sh && sudo reboot
@@ -561,56 +561,23 @@ Dopo il riavvio:
 
 ```bash
 nvidia-smi
-vainfo
+vainfo        # "VA-API NVDEC driver" e l'elenco dei profili (H.264, HEVC, AV1…)
 ```
 
-Lo script installa `nvidia-driver nvidia-driver-libs.i686 nvidia-driver-cuda nvidia-settings dkms-nvidia libva-nvidia-driver libva-utils`:
+Lo script controlla prima il repo (§6), la chiave MOK (§7) e che sia in esecuzione l'ultimo kernel installato (il riavvio di §3: dkms porta gli header solo per quello). Poi installa:
 
-- `dkms-nvidia` contiene **solo** il modulo open (`modinfo -F license nvidia` → `Dual MIT/GPL`): non c'è nulla da configurare (il vecchio `/etc/nvidia/kernel.conf` non esiste più). **Mai akmod**: è escluso dal repo (§6).
-- `nvidia-driver-libs.i686`: OpenGL/Vulkan a 32 bit, richiesti da Steam (§50.0.1). Non li installa nessun altro pacchetto.
-- `nvidia-driver-cuda`: `nvidia-smi`, CUDA e NVENC per ffmpeg, OBS, ecc.
-- `libva-nvidia-driver`: VA-API sopra NVDEC, sola decodifica. Serve ai browser, che su Linux decodificano in hardware solo tramite VA-API; mpv, ffmpeg e OBS usano già NVDEC/NVENC direttamente. È l'unico pacchetto della sezione che arriva dal repo Fedora: negativo17 non lo pubblica, e convive con il suo `libva`. `libva-utils` porta `vainfo`.
+- `dkms-nvidia`: solo il modulo open. DKMS lo compila e lo firma con la MOK, anche per ogni kernel futuro. Una build fallita non ferma dnf, quindi lo script verifica per ogni kernel che il modulo ci sia, sia open e firmato, e lo compila se manca.
+- `nvidia-driver`, `nvidia-settings` e `nvidia-driver-cuda` (`nvidia-smi`, CUDA, NVENC).
+- `nvidia-driver-libs.i686`: le librerie a 32 bit per Steam (§50.0.1), che nessun altro pacchetto installa.
+- `libva-nvidia-driver` (dal repo Fedora) e `libva-utils`: VA-API sopra NVDEC, per la decodifica hardware nei browser. Se `vainfo` non trova il driver ma `LIBVA_DRIVER_NAME=nvidia vainfo` funziona, imposta quella variabile per la sessione.
 
-**Verifica di VA-API.** Dopo il riavvio `vainfo` deve nominare `VA-API NVDEC driver` ed elencare i profili (H.264, HEVC, AV1…). Se invece non trova un driver, riprova con `LIBVA_DRIVER_NAME=nvidia vainfo`: se così funziona, la variabile va impostata per la sessione. Il driver parla con il modulo kernel tramite un'interfaccia NVIDIA non stabile, quindi può rompersi con un driver nuovo: in quel caso i browser tornano da soli alla decodifica software.
+Il resto lo fa `nvidia-kmod-common`, senza configurazione a mano: blacklist di `nouveau` e `nova-core` (anche sulla riga di comando del kernel), modeset attivo, moduli fuori dall'initramfs (niente `dracut -f`), `nvidia-persistenced` avviato da udev e salvataggio della memoria video in sospensione.
 
-Prima di installare, lo script controlla il repo (§6), la chiave MOK (§7) e che il **kernel in esecuzione sia l'ultimo installato** (il riavvio di §3). Lo scriptlet di `dkms-nvidia` compila infatti per il kernel in esecuzione, e dkms porta gli header (`kernel-devel-matched`) solo dell'ultimo kernel.
+**Sospensione.** Non c'è nulla da abilitare: le unità `nvidia-suspend`/`nvidia-resume` delle guide più vecchie non esistono più. Prima di sospendere, il modulo salva la memoria video in un file temporaneo in `/var/tmp` (subvolume `tmp`, fuori dagli snapshot): servono fino a circa 17 GB liberi. Solo sospensione in RAM, niente ibernazione (§11). Da provare una volta con un gioco aperto: `systemctl suspend`, poi `journalctl -b -k | grep -i nvrm` non deve mostrare errori.
 
-**Firma e nuovi kernel.** DKMS firma i moduli con la MOK (§7) e li ricompila da solo per ogni nuovo kernel che ha gli header installati, attraverso il plugin `kernel-install` `40-dkms.install` e `dkms.service` al boot. Una build DKMS fallita **non** annulla l'installazione. Per questo lo script verifica, per ogni kernel, che il modulo sia compilato, open e firmato (`nvidia_dkms_ensure` in [`scripts/lib/common.sh`](scripts/lib/common.sh)), e lo compila se manca. Se all'avvio il modulo non si carica con `Key was rejected by service`, la chiave non è registrata: vedi §7.
+**Dopo un aggiornamento del driver riavvia** (dnf5 lo suggerisce): modulo e librerie devono avere la stessa versione, altrimenti giochi e Steam non partono.
 
-**Ciò che prima era a mano lo fa il pacchetto** (`nvidia-kmod-common`):
-
-| Cosa | Come |
-|---|---|
-| Blacklist di `nouveau` e `nova-core` | `/usr/lib/modprobe.d/nvidia.conf`, più `rd.driver.blacklist=` aggiunto alla riga di comando del kernel dallo scriptlet `nvidia-boot-update`, che rigenera anche `grub.cfg` |
-| `nvidia-drm` modeset e fbdev | Attivi di default nel modulo. `nvidia-boot-update` rimuove anzi i vecchi parametri `nvidia-drm.modeset=1`/`fbdev=1` |
-| initramfs | `/usr/lib/dracut/dracut.conf.d/99-nvidia.conf` esclude i moduli NVIDIA: vengono caricati dal root filesystem, quindi nessun `dracut -f` dopo un aggiornamento |
-| `nvidia-persistenced` | Lo avvia una regola udev quando c'è la GPU: non va abilitato a mano |
-| Sospensione | `NVreg_PreserveVideoMemoryAllocations=1` e `NVreg_TemporaryFilePath=/var/tmp` in `/usr/lib/modprobe.d/nvidia.conf` (vedi "Sospensione") |
-
-**Sospensione.** Non c'è nulla da abilitare. Il modulo open registra da solo un notifier nel kernel che, prima della sospensione, salva il contenuto della memoria video e lo ripristina al risveglio: le unità `nvidia-suspend`, `nvidia-resume` e `nvidia-hibernate` delle guide più vecchie non esistono più nei pacchetti (verificato su 620.70.06). Con le opzioni di negativo17 la memoria video finisce in un file senza nome in `/var/tmp`, cioè su disco nel subvolume `tmp`, fuori dagli snapshot: non compare in `ls`, lo apre solo il kernel e sparisce al risveglio. Nel caso peggiore servono circa 17 GB liberi (16 GB di VRAM più un margine); il contenuto passa in chiaro sul disco, come il resto dei dati (§1.2). Si usa solo la sospensione in RAM: l'ibernazione è esclusa dal lockdown (§11).
-
-Prova, da fare una volta con un gioco o un video aperti:
-
-```bash
-systemctl suspend
-journalctl -b -k | grep -i nvrm     # dopo il risveglio: nessun errore del driver
-```
-
-Dopo un aggiornamento del driver **riavvia** (dnf5 lo suggerisce da solo). Modulo e librerie devono avere la stessa versione, altrimenti non partono né i giochi né il client Steam, che ora gira in un container (§50).
-
-### 10.1 Fallback grafico
-
-Se il modulo NVIDIA non si carica (build DKMS fallita, chiave rifiutata), il desktop parte comunque. `simpledrm`, compilato dentro il kernel (`CONFIG_DRM_SIMPLEDRM=y` sia nel Fedora sia nel CachyOS), usa il framebuffer preparato dal firmware UEFI, e Mesa disegna in software (llvmpipe). Si ottiene un solo schermo, alla risoluzione scelta dal firmware, senza accelerazione, HDR o VRR: basta per riparare. `nvidia-boot-update` toglie apposta dalla riga di comando `nomodeset` e `initcall_blacklist=simpledrm_platform_driver_init`, che disattiverebbero questo fallback.
-
-nouveau **non** è un fallback: è in blacklist. Il blacklist blocca solo il caricamento automatico (`sudo modprobe nouveau` funziona ancora), ma il supporto dello schermo su Blackwell non è verificato.
-
-Le vie di recupero, in ordine:
-
-1. il kernel Fedora stock in GRUB (DKMS compila anche per lui);
-2. lo snapshot Snapper precedente all'aggiornamento, dal menu GRUB (§9);
-3. il desktop simpledrm per riparare.
-
-> Non installare mai il `.run` di NVIDIA né `akmod-nvidia` su questo sistema.
+**Se il modulo non si carica** (build fallita, oppure `Key was rejected by service`: chiave MOK non registrata, §7), il desktop parte comunque con `simpledrm` e il rendering software di Mesa: un solo schermo, senza accelerazione, abbastanza per riparare. Per questo `nvidia-boot-update` toglie `nomodeset` dalla riga di comando. nouveau non è un'alternativa: è in blacklist. Per tornare a un sistema funzionante: il kernel Fedora stock da GRUB (DKMS compila anche per lui) o lo snapshot precedente all'aggiornamento (§9).
 
 Script: [`scripts/10-nvidia-driver.sh`](scripts/10-nvidia-driver.sh)
 
@@ -666,7 +633,7 @@ Per toglierlo: `sudo grubby --update-kernel=ALL --remove-args="lockdown=integrit
 
 **zswap.** Lo swap di Fedora è zram: un dispositivo di swap compresso che sta in RAM (`swapon --show` → `/dev/zram0`). zswap è un'altra cosa: una cache compressa che si mette davanti a qualunque swap, zram compreso. Il kernel Fedora lo tiene spento, il CachyOS lo accende di default (`CONFIG_ZSWAP_DEFAULT_ON=y`): le pagine verrebbero compresse prima da zswap e poi di nuovo da zram. Lo script lo spegne con `zswap.enabled=0`, nella stessa chiamata a `grubby`, così i due kernel si comportano allo stesso modo. Con 64 GB di RAM lo swap resta quasi sempre vuoto: è una questione di coerenza più che di prestazioni.
 
-**Non rimuovere il kernel Fedora stock**: è il fallback. Se un kernel CachyOS non parte, per esempio per una firma mancante (`journalctl -t sign-kernel-mok`) o un modulo NVIDIA non compilato, al riavvio scegli dal menu GRUB il kernel stock o uno snapshot (§10.1).
+**Non rimuovere il kernel Fedora stock**: è il fallback. Se un kernel CachyOS non parte, per esempio per una firma mancante (`journalctl -t sign-kernel-mok`) o un modulo NVIDIA non compilato, al riavvio scegli dal menu GRUB il kernel stock o uno snapshot (§10).
 
 Script: [`scripts/11-cachyos-kernel.sh`](scripts/11-cachyos-kernel.sh)
 
@@ -1157,7 +1124,7 @@ La tabella elenca i comandi per ripetere a mano ogni controllo:
 | Driver caricato | `cat /sys/module/nvidia/version`, `modinfo -F version nvidia` | stessa versione; se diversa, il driver è stato aggiornato e manca il riavvio |
 | Sospensione NVIDIA | `grep -E 'PreserveVideo|TemporaryFile' /proc/driver/nvidia/params`, `df -h /var/tmp` | `PreserveVideoMemoryAllocations: 1`, `TemporaryFilePath: "/var/tmp"`, almeno 17 GB liberi (§10) |
 | VA-API | `rpm -q libva-nvidia-driver`, `vainfo` | pacchetto installato, `VA-API NVDEC driver` con l'elenco dei profili (§10) |
-| Riga di comando | `cat /proc/cmdline` | contiene `rd.driver.blacklist=nouveau`, nessun `nomodeset` (§10.1) |
+| Riga di comando | `cat /proc/cmdline` | contiene `rd.driver.blacklist=nouveau`, nessun `nomodeset` (§10) |
 | Flathub | `flatpak remotes` | `flathub` presente, non `disabled` (§16.0.1) |
 | Font | `fc-match 'Times New Roman'`, `fc-match Calibri` | `Times.ttf`, `Carlito` (§16.0.2) |
 | Kernel | `uname -r`, `grubby --default-kernel` | kernel CachyOS attivo (o stock in fallback); predefinito l'ultimo CachyOS installato (§11) |

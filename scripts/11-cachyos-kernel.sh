@@ -78,7 +78,7 @@ fi
 # Kernel predefinito: sempre l'ultimo CachyOS, anche dopo futuri aggiornamenti. Fedora renderebbe
 # predefinito l'ultimo kernel aggiornato da dnf (quindi a volte quello stock). Azione DNF5 dal
 # README del COPR: https://github.com/CachyOS/copr-linux-cachyos#default-kernel
-# Se un kernel CachyOS non parte, si sceglie a mano quello stock o uno snapshot da GRUB (§10.1).
+# Se un kernel CachyOS non parte, si sceglie a mano quello stock o uno snapshot da GRUB (§10).
 CACHY_ACTION=/etc/dnf/libdnf5-plugins/actions.d/cachy-default.actions
 info "Kernel predefinito: sempre l'ultimo CachyOS ($CACHY_ACTION)"
 dnf install -y libdnf5-plugin-actions grubby
@@ -105,6 +105,6 @@ info "Riga di comando del kernel: lockdown=integrity e zswap.enabled=0"
 grubby --update-kernel=ALL --args="lockdown=integrity zswap.enabled=0"
 
 ok "Kernel CachyOS installato, firmato e predefinito: $(grubby --default-kernel)"
-ok "Il kernel Fedora stock NON viene rimosso: resta in GRUB come fallback (§10.1)."
+ok "Il kernel Fedora stock NON viene rimosso: resta in GRUB come fallback (§10)."
 ok "Dopo il riavvio: cat /sys/kernel/security/lockdown deve mostrare [integrity],"
 ok "  cat /sys/module/zswap/parameters/enabled deve mostrare N"
