@@ -529,18 +529,7 @@ snapper ls
 snapper -c home ls
 ```
 
-I subvolumi dei giochi (`games`, `steam`) **non hanno una config Snapper**: stanno fuori da `root` e `home`, quindi restano esclusi senza ulteriori azioni (§1.4). Lo script li crea a livello top, aggiunge le righe in `/etc/fstab` (dopo averne fatto una copia `fstab.bkp.<data>`) e li monta nella home dell'utente che lancia `sudo`, con `chattr +C` mentre sono ancora vuoti. È idempotente: i percorsi già montati vengono saltati, quelli con dati dentro vengono segnalati e non toccati. A mano, per una voce (es. `games` su `~/Games`):
-
-```bash
-UUID=$(findmnt -no UUID /)
-sudo mount -o subvolid=5 UUID=$UUID /mnt        # livello top del filesystem
-sudo btrfs subvolume create /mnt/games
-sudo umount /mnt
-mkdir -p ~/Games                                # da utente: cartelle intermedie tue
-echo "UUID=$UUID $HOME/Games btrfs subvol=games,compress=zstd:1 0 0" | sudo tee -a /etc/fstab
-sudo systemctl daemon-reload && sudo mount ~/Games
-sudo chown "$USER:$USER" ~/Games && sudo chattr +C ~/Games && sudo restorecon -R ~/Games
-```
+I subvolumi dei giochi (`games`, `steam`) **non hanno una config Snapper**: stanno fuori da `root` e `home`, quindi restano esclusi senza ulteriori azioni (§1.4). Lo script li crea a livello top, aggiunge le righe in `/etc/fstab` (dopo averne fatto una copia `fstab.bkp.<data>`) e li monta nella home dell'utente che lancia `sudo`, con `chattr +C` mentre sono ancora vuoti. È idempotente: i percorsi già montati vengono saltati, quelli con dati dentro vengono segnalati e non toccati.
 
 Script: [`scripts/09-btrfs-snapper.sh`](scripts/09-btrfs-snapper.sh)
 
