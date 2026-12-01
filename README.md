@@ -148,12 +148,12 @@ I backup che lavorano per percorso (Veeam, restic) non rispettano i confini dei 
 
 1. **Firmware UEFI** (Gigabyte X570): Secure Boot **attivo** in modalità **Standard** (chiavi di fabbrica: includono la CA Microsoft di terze parti che firma shim), CSM disattivato.
 2. Scarica la ISO **Fedora 45 KDE Plasma Desktop** e scrivila con **Rufus in modalità ISO** (non DD). In questa modalità la chiavetta è una normale partizione FAT32 con i file della ISO estratti, quindi resta scrivibile da Windows.
-3. Copia questo repository (cartella `Fedora-Guide`) nella radice della stessa chiavetta. Non serve una seconda chiavetta. Il repo contiene due **submodule** in `vendor/` (grub-btrfs e gli hook Snapper di SysGuides, §9): vanno scaricati insieme al resto, altrimenti lo script 09 si ferma. Da Windows, con Git:
+3. Copia questo repository (cartella `Guida-Fedora`) nella radice della stessa chiavetta. Non serve una seconda chiavetta. Il repo contiene due **submodule** in `vendor/` (grub-btrfs e gli hook Snapper di SysGuides, §9): vanno scaricati insieme al resto, altrimenti lo script 09 si ferma. Da Windows, con Git:
 
    ```powershell
-   git clone --recurse-submodules <url-del-repo> Fedora-Guide
+   git clone --recurse-submodules https://github.com/davidedg/guida-fedora.git Guida-Fedora
    # repo già clonato senza submodule:
-   git -C Fedora-Guide submodule update --init
+   git -C Guida-Fedora submodule update --init
    ```
 
    Controllo: `vendor\grub-btrfs` e `vendor\sysguides-snapper-fedora` non devono essere vuote. Lo *Scarica ZIP* di GitHub **non** include i submodule.
@@ -164,8 +164,8 @@ I backup che lavorano per percorso (Veeam, restic) non rispettano i confini dei 
 4. Avvia dal USB in modalità UEFI. Nel live apri Konsole e lancia, dalla cartella del repo:
 
    ```bash
-   cd /run/initramfs/live/Fedora-Guide     # chiavetta di avvio (Rufus, modalità ISO)
-   # cd /run/media/liveuser/<CHIAVETTA>/Fedora-Guide   # se usi una seconda chiavetta
+   cd /run/initramfs/live/Guida-Fedora     # chiavetta di avvio (Rufus, modalità ISO)
+   # cd /run/media/liveuser/<CHIAVETTA>/Guida-Fedora   # se usi una seconda chiavetta
    sudo bash scripts/02a-live-prepare-installer.sh
    ```
 

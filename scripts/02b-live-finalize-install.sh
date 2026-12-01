@@ -14,7 +14,7 @@ require_root
 TARGET="${TARGET:-/mnt/sysroot}"                  # dove Anaconda lascia montato il sistema
 MOK_DIR="/var/lib/dkms"                           # percorso in cui la dkms di Fedora cerca la chiave
 # Niente "+", "/" né "=" nel CN: in "openssl -subj" separano gli RDN e la generazione fallisce.
-MOK_CN="${MOK_CN:-Fedora-Guide MOK (DKMS e kernel)}"
+MOK_CN="${MOK_CN:-Guida-Fedora MOK (DKMS e kernel)}"
 case "$MOK_CN" in *[+/=]*) die "MOK_CN non può contenere +, / o =: '$MOK_CN'";; esac
 
 # --- Controlli preliminari --------------------------------------------------------------
