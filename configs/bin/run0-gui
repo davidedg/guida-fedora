@@ -1,0 +1,20 @@
+#!/bin/sh
+# run0-gui (§8.1): avvia un programma grafico come root con run0 (systemd). L'autorizzazione passa
+# da polkit, cioè dalla finestra di KDE (con la richiesta di toccare la YubiKey), senza terminale:
+# sudo e kdesu non mostrano la richiesta di pam_u2f e restano in attesa.
+# Installato in /usr/local/bin. Uso: run0-gui <programma> [argomenti...]
+# Nel menu (Modifica applicazioni): Program run0-gui, argomenti "filelight %u".
+# Il programma gira come servizio transitorio "root-gui-<programma>-<pid>" (il nome compare nella
+# finestra di polkit), con HOME=/root (usa la configurazione di root) e passa da XWayland:
+# DISPLAY e XAUTHORITY vengono dalla sessione. Non interpreta gli argomenti (niente eval/sh -c).
+set -eu
+if [ "$#" -lt 1 ]; then
+  echo "Uso: run0-gui <programma> [argomenti...]" >&2
+  exit 2
+fi
+command -v -- "$1" >/dev/null || { echo "run0-gui: programma non trovato: $1" >&2; exit 127; }
+[ -n "${DISPLAY:-}" ] || { echo "run0-gui: DISPLAY non impostato (serve una sessione grafica)" >&2; exit 1; }
+# Nome dell'unità: solo caratteri validi per systemd, il resto diventa "_".
+name="$(basename -- "$1" | tr -c 'A-Za-z0-9_.\n-' '_')"
+exec run0 --unit="root-gui-$name-$$" --description="$name come root (run0-gui)" \
+  --setenv=DISPLAY --setenv=XAUTHORITY --setenv=QT_QPA_PLATFORM=xcb -- "$@"

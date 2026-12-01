@@ -467,6 +467,17 @@ sudo authselect select local with-silent-lastlog with-mdns4 with-pam-u2f
 
 Prima di chiudere la sessione, prova `sudo -k && sudo true` in un nuovo terminale, tenendo aperto quello attuale come rete di sicurezza.
 
+**Programmi grafici come root.** Una voce di menu con `sudo` o `kdesu` non mostra la richiesta della YubiKey: la chiave lampeggia, ma nessuna finestra lo dice, e senza un tocco resta in attesa o fallisce in silenzio. La finestra di autenticazione di polkit invece mostra "Please touch the FIDO authenticator". Quindi:
+
+- **file e cartelle di sistema**: niente file manager come root. In Dolphin c'è "Act as Administrator"; in Dolphin e Krusader si apre il percorso `admin:/etc` (kio-admin, già installato). Ogni operazione passa da polkit;
+- **altri programmi** (es. Filelight su `/`): `run0-gui` ([configs/bin/run0-gui](configs/bin/run0-gui)) li avvia come root con `run0` di systemd, che autentica con polkit. Si installa dalla cartella del repo:
+
+```bash
+sudo install -m 755 configs/bin/run0-gui /usr/local/bin/run0-gui
+```
+
+Nella voce di menu (tasto destro sul menu → Modifica applicazioni, duplicando la voce originale): **Program** `run0-gui`, **Command-line arguments** il comando originale (`filelight %u`, `krusader -qwindowtitle %c %u`). Il programma gira come servizio transitorio `root-gui-<programma>-<pid>`, il nome che compare nella finestra di polkit, con `HOME=/root` (configurazione di root, non la tua) e tramite XWayland.
+
 ### 8.2 Firewall — Safing Portmaster
 
 Safing pubblica l'RPM di Portmaster v2 solo con il numero di versione nel nome, e non offre un repository dnf. L'ultima versione stabile si legge dall'indice delle release (`stable.v3.json`):
