@@ -948,7 +948,7 @@ Script: [`scripts/16-apps--*.sh`](scripts/) (uno per programma, vedi tabella)
 
 ## 17. KDE: Servizi di Sessione
 
-Il gruppo `kde-desktop` di Fedora installa e avvia al login alcuni servizi che qui non servono. Lo script ne spegne due; ogni voce si sceglie con una variabile:
+Il gruppo `kde-desktop` di Fedora installa e avvia al login alcuni servizi che qui non servono. Lo script ne spegne due (ogni voce si sceglie con una variabile) e tiene Filelight fuori dalle snapshot:
 
 ```bash
 sudo bash scripts/17-kde-session.sh
@@ -958,6 +958,7 @@ sudo bash scripts/17-kde-session.sh
 |---|---|---|---|
 | **Promemoria del calendario e Akonadi** | spenti | `kalendarac` (pacchetto `akonadi-calendar`) parte al login e avvia Akonadi, il motore dati di KMail, Kontact e KOrganizer, con un suo database MariaDB e una decina di agenti di posta: circa 370 MiB di memoria e 18 processi, anche senza usare quei programmi (misurato sulla VM di prova, Plasma 6.8.3). Lo script scrive `Autostart=false` in `~/.config/kalendaracrc`, la condizione di avvio di kalendarac. Akonadi resta installato e parte solo aprendo uno dei programmi PIM. | `KDE_PIM=on` lo riattiva |
 | **KDE Connect** | rimosso | Collega il telefono al PC (notifiche, appunti, file, telecomando). Senza l'app sul telefono non fa nulla. Non basta toglierlo dall'autostart: il demone lo attiva D-Bus al login. Lo script rimuove `kde-connect` e `kdeconnectd` (con le dipendenze rimaste senza uso, circa 10 MiB); si riprende con `sudo dnf install kde-connect`. | `KDE_CONNECT=keep` lo lascia |
+| **Snapshot in Filelight** | escluse | Filelight (analisi dello spazio su disco) entrerebbe in `/.snapshots` e `/home/.snapshots` (§9), contando più volte gli stessi file: sono subvolumi annidati non montati, e l'opzione "non attraversare i filesystem" salta solo i punti di mount. Lo script li aggiunge all'elenco "Non analizzare queste cartelle" (`skipList` nel gruppo `filelight_part` di `~/.config/filelightrc`), sia per l'utente sia per root, tenendo i percorsi già presenti. | — |
 
 Le impostazioni valgono dal prossimo login. Restano accesi, per scelta: il notificatore di Discover (aggiornamenti), abrt-applet (segnalazione dei crash di Fedora), DrKonqi (quelli di KDE) e Baloo (ricerca dei file in Dolphin e KRunner).
 

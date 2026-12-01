@@ -6,6 +6,9 @@
 #                      aprendo KMail, Kontact o KOrganizer. KDE_PIM=on lo riattiva.
 #   KDE_CONNECT=remove rimuove KDE Connect (kde-connect, kdeconnectd). Non basta toglierlo
 #                      dall'autostart: lo attiva D-Bus al login. KDE_CONNECT=keep lo lascia.
+# Filelight (analisi dello spazio su disco) non entra nelle snapshot di Snapper (§9),
+# /.snapshots e /home/.snapshots, né per l'utente né per root: aggiunge i due percorsi
+# all'elenco "Non analizzare queste cartelle", tenendo quelli già presenti.
 # Baloo (ricerca dei file) resta com'è: su F45 indicizza solo Documents, Pictures, Videos e
 # Music, quindi ~/Games (§1.4) è già fuori.
 # Le impostazioni utente valgono dal prossimo login. Idempotente.
@@ -24,6 +27,7 @@ case "$KDE_CONNECT" in remove|keep) ;; *) die "KDE_CONNECT='$KDE_CONNECT' non ri
 command -v kwriteconfig6 >/dev/null || die "kwriteconfig6 non trovato: non è una sessione Plasma?"
 home="$(getent passwd "$REAL_USER" | cut -d: -f6)"
 as_user() { runuser -u "$REAL_USER" -- env -u XDG_CONFIG_HOME HOME="$home" "$@"; }
+as_root() { env -u XDG_CONFIG_HOME HOME=/root "$@"; }
 
 # --- KDE PIM: kalendarac e Akonadi ----------------------------------------------------------
 # kalendarac (promemoria del calendario, pacchetto akonadi-calendar) ha una sua condizione di
@@ -35,6 +39,26 @@ if [ "$KDE_PIM" = off ]; then
 else
   ok "kalendarac riattivato: al login parte anche Akonadi"
 fi
+
+# --- Filelight: snapshot escluse dalla scansione ---------------------------------------------
+# Le snapshot sono subvolumi annidati non montati: "non attraversare i filesystem" non le
+# salta, perché Filelight guarda solo i punti di mount. Il gruppo è filelight_part (dal .kcfg
+# di Filelight): un gruppo [general] lo sposta e lo cancella all'avvio. skipList sostituisce
+# l'elenco predefinito (/dev,/proc,/sys,/root), che --default fa ripartire se la chiave manca.
+FILELIGHT_SKIP=(/.snapshots /home/.snapshots)
+filelight_skip() {  # $1 = as_user o as_root
+  local cur new p
+  cur="$("$1" kreadconfig6 --file filelightrc --group filelight_part --key skipList \
+    --default /dev,/proc,/sys,/root)"
+  new="$cur"
+  for p in "${FILELIGHT_SKIP[@]}"; do
+    case ",$new," in *",$p,"*|*",$p/,"*) ;; *) new="${new:+$new,}$p" ;; esac
+  done
+  [ "$new" = "$cur" ] || "$1" kwriteconfig6 --file filelightrc --group filelight_part --key skipList "$new"
+}
+filelight_skip as_user
+filelight_skip as_root
+ok "Filelight non analizza le snapshot (${FILELIGHT_SKIP[*]}) per $REAL_USER e root"
 
 # --- KDE Connect ----------------------------------------------------------------------------
 if [ "$KDE_CONNECT" = remove ]; then
