@@ -464,11 +464,15 @@ case "$portmaster_version" in
   *[!0-9.]* | "") echo "Versione Portmaster inattesa: '$portmaster_version'" >&2 ;;
   *)
     echo "Portmaster ${portmaster_version}"
-    curl -fL --retry 3 -o /tmp/portmaster.rpm \
+    pm_dir="$(mktemp -d)"
+    curl -fL --retry 3 -o "$pm_dir/portmaster.rpm" \
       "https://updates.safing.io/latest/linux_amd64/packages/Portmaster-${portmaster_version}-1.x86_64.rpm" &&
-      sudo dnf install -y /tmp/portmaster.rpm
+      # OpenSSL 3 solo se l'interfaccia lo chiede ancora (vedi sotto)
+      (cd "$pm_dir" && rpm2cpio portmaster.rpm | cpio -idm --quiet ./usr/bin/portmaster) &&
+      { ! grep -qaF libssl.so.3 "$pm_dir/usr/bin/portmaster" || sudo dnf install -y openssl3-libs; } &&
+      sudo dnf install -y "$pm_dir/portmaster.rpm"
     installed=$?
-    rm -f /tmp/portmaster.rpm
+    rm -rf "$pm_dir"
     # firewalld si spegne solo se Portmaster è installato (che lo esclude comunque: Conflicts=firewalld.service)
     [ "$installed" -eq 0 ] && sudo systemctl disable --now firewalld && sudo reboot
     ;;
@@ -485,6 +489,7 @@ Dall'esame del pacchetto 2.2.8 (unità systemd, scriptlet, binario):
 
 - **firewalld**: `portmaster.service` dichiara `Conflicts=firewalld.service`, quindi i due non possono girare insieme: avviandone uno, systemd ferma l'altro. Il blocco sopra disattiva firewalld in modo esplicito, così all'avvio non c'è ambiguità: il firewall diventa Portmaster. Le reti NAT di libvirt (§14) e i container Podman, senza firewalld, usano direttamente nftables: dopo l'installazione verifica che VM e container abbiano ancora rete.
 - **iptables**: `portmaster-core` intercetta il traffico con iptables e NFQUEUE, tramite la libreria go-iptables che **esegue il comando `iptables`**. L'RPM non lo dichiara come dipendenza e non è garantito che sia installato, per questo il blocco installa `iptables-nft` (l'iptables di Fedora, che usa nftables).
+- **OpenSSL 3**: l'interfaccia (`/usr/bin/portmaster` nell'RPM, che lo scriptlet sposta in `/usr/lib/portmaster/`) è collegata a `libssl.so.3`, ma l'RPM non lo dichiara. Fedora 45 è passata a OpenSSL 4 (`openssl-libs` contiene solo `libssl.so.4`) e la vecchia versione sta nel pacchetto di compatibilità `openssl3-libs`: senza, `portmaster` esce subito con `error while loading shared libraries: libssl.so.3`. Il servizio `portmaster-core` è statico e filtra comunque il traffico. Il blocco estrae l'interfaccia dall'RPM scaricato e installa `openssl3-libs` **solo se** la richiede ancora (verificato su F45 con Portmaster 2.2.9, dicembre 2026). Il problema è [safing/portmaster#2320](https://github.com/safing/portmaster/issues/2320): l'interfaccia parla solo con il servizio locale in HTTP e non le serve TLS. Quando una versione corretta sarà installata, `ldd /usr/lib/portmaster/portmaster | grep libssl.so.3` non mostrerà più nulla e la libreria si toglie con `sudo dnf remove openssl3-libs` (nient'altro la richiede).
 - **Aggiornamenti**: dopo l'installazione Portmaster aggiorna da solo i propri componenti, all'avvio e poi ogni ora. Gli aggiornamenti sono firmati da Safing, e `stable.v3.json` riporta lo SHA-256 di ogni componente. Rilanciare il blocco serve solo per aggiornare il pacchetto RPM in sé.
 - **Secure Boot**: nessun modulo kernel, quindi niente da firmare (§7).
 - **SELinux**: lo scriptlet assegna a `portmaster-core` il contesto `bin_t` (`semanage fcontext`) e lo rimuove alla disinstallazione.
