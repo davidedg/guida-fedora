@@ -3,7 +3,7 @@
 # primo: stabilisce la baseline Proton/32 bit usata anche dagli altri launcher.
 # Presuppone il repo negativo17 fedora-multimedia (scripts/06-repos-codecs.sh, Steam arriva da lì),
 # il driver NVIDIA con le librerie 32 bit (scripts/10-nvidia-driver.sh) e i subvolumi dati giochi
-# (~/Games, ~/.local/share/Steam/steamapps) già montati da scripts/09-btrfs-snapper.sh (§1.4).
+# (~/Games, ~/.local/share/Steam/steamapps) già montati da scripts/02d-home-subvolumes.sh (§2.5).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 source lib/common.sh

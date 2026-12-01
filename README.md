@@ -102,8 +102,8 @@ Basato sul layout ufficiale SysGuides per Fedora 44, con l'aggiunta dei subvolum
 |---|---|---|---|
 | `root` | `/` (inclusa `/boot`) | No — è l'oggetto delle snapshot | Sistema + kernel, rollback completo |
 | `home` | `/home` | No — config Snapper dedicata | Dati utente |
-| `games` | `/home/<utente>/Games` | **Sì** (livello top, fuori da `home`) | Librerie Heroic/Lutris/Bottles/Faugus — creato dopo il primo avvio (§9), con `chattr +C` |
-| `steam` | `/home/<utente>/.local/share/Steam/steamapps` | **Sì** (livello top, fuori da `home`) | Libreria predefinita di Steam — creato dopo il primo avvio (§9), con `chattr +C` |
+| `games` | `/home/<utente>/Games` | **Sì** (livello top, fuori da `home`) | Librerie Heroic/Lutris/Bottles/Faugus — creato dopo il primo avvio (§2.5), con `chattr +C` |
+| `steam` | `/home/<utente>/.local/share/Steam/steamapps` | **Sì** (livello top, fuori da `home`) | Libreria predefinita di Steam — creato dopo il primo avvio (§2.5), con `chattr +C` |
 | `opt` | `/opt` | Segue root | Software di terze parti |
 | `cache` | `/var/cache` | Sì | Cache pacchetti, non ha senso versionarla |
 | `log` | `/var/log` | Sì | Preservata tra i rollback per diagnosi, ma non snapshottata |
@@ -130,7 +130,7 @@ Le librerie giochi sono voluminose, cambiano di continuo (patch, shader cache, D
 - **Un solo percorso per file**: niente mount doppio (es. `/games` + `~/Games`), che con SELinux farebbe alternare le etichette a ogni `restorecon` a seconda del percorso usato. Qui `restorecon` assegna sempre le etichette della home.
 - **Niente bind mount di sottocartelle** di un unico subvolume: richiederebbero di montarlo anche altrove, tornando al doppio percorso.
 
-I subvolumi non li crea l'installer perché l'utente KDE nasce solo al primo avvio (plasma-setup): un mount point in `/home/<utente>` creato prima rovinerebbe permessi e skeleton della home. Li crea `09-btrfs-snapper.sh` (§9) dalla lista `HOME_SUBVOLS` in [`scripts/lib/common.sh`](scripts/lib/common.sh) (coppie `subvolume:percorso`, attualmente `games:Games` e `steam:.local/share/Steam/steamapps`): per isolare un'altra cartella basta aggiungere una coppia e rilanciare lo script, con la cartella vuota o non ancora esistente (se contiene dati, spostali fuori prima e ricopiali dopo). Tutti hanno `chattr +C` (nessun copy-on-write: disattiva anche compressione e checksum su quei file).
+I subvolumi non li crea l'installer perché l'utente KDE nasce solo al primo avvio (plasma-setup): un mount point in `/home/<utente>` creato prima rovinerebbe permessi e skeleton della home. Li crea `02d-home-subvolumes.sh` (§2.5) dalla lista `HOME_SUBVOLS` in [`scripts/lib/common.sh`](scripts/lib/common.sh) (coppie `subvolume:percorso`, attualmente `games:Games` e `steam:.local/share/Steam/steamapps`): per isolare un'altra cartella basta aggiungere una coppia e rilanciare lo script, con la cartella vuota o non ancora esistente (se contiene dati, spostali fuori prima e ricopiali dopo). Tutti hanno `chattr +C` (nessun copy-on-write: disattiva anche compressione e checksum su quei file).
 
 > **Salvataggi Proton:** `steamapps/compatdata` contiene i prefissi Wine dei giochi, e con essi i salvataggi dei giochi senza Steam Cloud. Restano fuori da snapshot e backup come il resto della libreria: se un gioco non usa Steam Cloud, salvali a parte.
 
@@ -240,7 +240,21 @@ zram ha priorità 100, quindi il kernel usa prima zram e scrive sul disco solo q
 - **Manutenzione Btrfs**: con lo swapfile attivo non si possono fare `balance` né sostituzioni di disco sulle zone che occupa. Prima di quelle operazioni: `sudo swapoff /var/swap/swapfile`.
 - **Cambiare dimensione o toglierlo**: `sudo swapoff /var/swap/swapfile && sudo rm /var/swap/swapfile`, poi rilancia lo script con la nuova `SWAP_SIZE`. Per toglierlo del tutto cancella anche le due righe di `fstab` che citano `/var/swap`.
 
-Script: [`scripts/02a-live-prepare-installer.sh`](scripts/02a-live-prepare-installer.sh), [`scripts/02b-live-finalize-install.sh`](scripts/02b-live-finalize-install.sh), [`scripts/02c-swap-subvolume.sh`](scripts/02c-swap-subvolume.sh)
+### 2.5 Subvolumi per i dati giochi
+
+```bash
+sudo bash scripts/02d-home-subvolumes.sh
+```
+
+Crea i subvolumi dei dati giochi di §1.3/§1.4 (`games` → `~/Games`, `steam` → `~/.local/share/Steam/steamapps`), elencati in `HOME_SUBVOLS` in [`scripts/lib/common.sh`](scripts/lib/common.sh). Come `02c` gira sul **sistema installato**, perché l'utente nasce solo al primo avvio; va lanciato prima di Steam e dei launcher (§50), con le cartelle ancora vuote. Per ogni voce:
+
+1. crea il subvolume a livello top, se non c'è;
+2. aggiunge la riga in `/etc/fstab` (con copia di sicurezza `fstab.bkp.<data>`) e lo monta nella home dell'utente che lancia `sudo`;
+3. imposta `chattr +C` finché la cartella è vuota, il proprietario e le etichette SELinux della home.
+
+È idempotente: i percorsi già montati vengono saltati, quelli con dati dentro vengono segnalati e non toccati. Per isolare un'altra cartella, vedi §1.4.
+
+Script: [`scripts/02a-live-prepare-installer.sh`](scripts/02a-live-prepare-installer.sh), [`scripts/02b-live-finalize-install.sh`](scripts/02b-live-finalize-install.sh), [`scripts/02c-swap-subvolume.sh`](scripts/02c-swap-subvolume.sh), [`scripts/02d-home-subvolumes.sh`](scripts/02d-home-subvolumes.sh)
 
 ---
 
@@ -507,7 +521,7 @@ Da verificare in VM: rete dopo il riavvio, prompt di Portmaster per le connessio
 sudo bash scripts/09-btrfs-snapper.sh
 ```
 
-Lo script configura Snapper (config `root` e `home`), grub-btrfs (avvio diretto da uno snapshot dal menu di GRUB, voce *Fedora Linux snapshots*) e gli hook DNF5 di [SysGuides](https://github.com/SysGuides/sysguides-snapper-fedora), che fanno uno snapshot prima e uno dopo ogni transazione dnf, anche da Discover. Installa poi Btrfs Assistant, la GUI di gestione degli snapshot, e crea i subvolumi dei giochi.
+Lo script configura Snapper (config `root` e `home`), grub-btrfs (avvio diretto da uno snapshot dal menu di GRUB, voce *Fedora Linux snapshots*) e gli hook DNF5 di [SysGuides](https://github.com/SysGuides/sysguides-snapper-fedora), che fanno uno snapshot prima e uno dopo ogni transazione dnf, anche da Discover. Installa poi Btrfs Assistant, la GUI di gestione degli snapshot.
 
 **Niente codice scaricato mentre lo script gira.** [grub-btrfs](https://github.com/Antynea/grub-btrfs) (non pacchettizzato in Fedora) e gli hook di SysGuides sono submodule del repo in `vendor/`, fissati a un commit verificato (§2.1, passo 3). Lo script fa gli stessi passi di `install.sh` di SysGuides senza lanciarlo, perché quello clonerebbe grub-btrfs da sé, senza versione fissata. Per aggiornarli: `git -C vendor/<nome> fetch && git -C vendor/<nome> checkout <commit>`, poi leggere le modifiche e fare commit del nuovo riferimento.
 
@@ -529,7 +543,7 @@ snapper ls
 snapper -c home ls
 ```
 
-I subvolumi dei giochi (`games`, `steam`) **non hanno una config Snapper**: stanno fuori da `root` e `home`, quindi restano esclusi senza ulteriori azioni (§1.4). Lo script li crea a livello top, aggiunge le righe in `/etc/fstab` (dopo averne fatto una copia `fstab.bkp.<data>`) e li monta nella home dell'utente che lancia `sudo`, con `chattr +C` mentre sono ancora vuoti. È idempotente: i percorsi già montati vengono saltati, quelli con dati dentro vengono segnalati e non toccati.
+I subvolumi dei giochi (`games`, `steam`, creati in §2.5) **non hanno una config Snapper**: stanno fuori da `root` e `home`, quindi restano esclusi senza ulteriori azioni (§1.4).
 
 Script: [`scripts/09-btrfs-snapper.sh`](scripts/09-btrfs-snapper.sh)
 

@@ -99,13 +99,13 @@ for cfg in root home; do
 done
 raw snapper ls
 
-section "Subvolumi dati giochi (§1.4)"
+section "Subvolumi dati giochi (§2.5)"
 for entry in $HOME_SUBVOLS; do
   name="${entry%%:*}"
   target="$REAL_HOME/${entry#*:}"
   src="$(findmnt --mountpoint "$target" -no SOURCE 2>/dev/null)"
   if [[ "$src" != *"[/$name]" ]]; then
-    fail "$target non è montato dal subvolume $name (sudo bash scripts/09-btrfs-snapper.sh)"
+    fail "$target non è montato dal subvolume $name (sudo bash scripts/02d-home-subvolumes.sh)"
   elif lsattr -d "$target" 2>/dev/null | awk '{print $1}' | grep -q C; then
     ok "$target <- $name (nodatacow)"
   else

@@ -87,8 +87,9 @@ repo_limit() {
 
 # Subvolumi Btrfs per i dati giochi (§1.4): coppie "subvolume:percorso relativo alla home",
 # separate da spazi (i percorsi non possono contenere spazi). Ogni subvolume sta a livello
-# top del filesystem e viene montato SOLO in quel percorso. Usato da 09-btrfs-snapper.sh
-# (creazione) e 99-verify.sh (verifica). Per aggiungerne uno basta estendere la lista.
+# top del filesystem e viene montato SOLO in quel percorso. Usato da 02d-home-subvolumes.sh
+# (creazione, §2.5), dagli script di backup (esclusioni, §15) e da 99-verify.sh (verifica).
+# Per aggiungerne uno basta estendere la lista.
 HOME_SUBVOLS="${HOME_SUBVOLS:-games:Games steam:.local/share/Steam/steamapps}"
 
 # Chiave MOK (§7): creata da 02b, usata da DKMS per i moduli NVIDIA e dall'hook di firma
