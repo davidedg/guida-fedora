@@ -96,14 +96,16 @@ Anaconda di default crea sempre una `/boot` separata: lo script `02a` (§2) lo i
 
 ### 1.3 Layout subvolumi Btrfs
 
-Basato sul layout ufficiale SysGuides per Fedora 44, con l'aggiunta dei subvolumi per i dati giochi (`games`, `steam`, vedi 1.4) e l'adattamento KDE (`plasmalogin` al posto di `gdm`). Tutti i subvolumi tranne quelli dei giochi sono creati in automatico dall'installer tramite il drop-in [`configs/anaconda/99-fedora-guide.conf`](configs/anaconda/99-fedora-guide.conf) (§2).
+Basato sul layout ufficiale SysGuides per Fedora 44, con l'aggiunta dei subvolumi della home per i dati giochi, la cache shader NVIDIA e gli AppImage (`games`, `steam`, `nvcache`, `appimages`, vedi 1.4) e l'adattamento KDE (`plasmalogin` al posto di `gdm`). Tutti i subvolumi tranne quelli della home sono creati in automatico dall'installer tramite il drop-in [`configs/anaconda/99-fedora-guide.conf`](configs/anaconda/99-fedora-guide.conf) (§2).
 
 | Subvolume | Mount point | Escluso da Snapper? | Motivo |
 |---|---|---|---|
 | `root` | `/` (inclusa `/boot`) | No — è l'oggetto delle snapshot | Sistema + kernel, rollback completo |
 | `home` | `/home` | No — config Snapper dedicata | Dati utente |
-| `games` | `/home/<utente>/Games` | **Sì** (livello top, fuori da `home`) | Librerie Heroic/Lutris/Bottles/Faugus — creato dopo il primo avvio (§2.5), con `chattr +C` |
-| `steam` | `/home/<utente>/.local/share/Steam/steamapps` | **Sì** (livello top, fuori da `home`) | Libreria predefinita di Steam — creato dopo il primo avvio (§2.5), con `chattr +C` |
+| `users/<utente>/games` | `/home/<utente>/Games` | **Sì** (sotto il livello top, fuori da `home`) | Librerie Heroic/Lutris/Bottles/Faugus — creato dopo il primo avvio (§2.5), con `chattr +C` |
+| `users/<utente>/steam` | `/home/<utente>/.local/share/Steam/steamapps` | **Sì** (sotto il livello top, fuori da `home`) | Libreria predefinita di Steam — creato dopo il primo avvio (§2.5), con `chattr +C` |
+| `users/<utente>/nvcache` | `/home/<utente>/.cache/nvidia` | **Sì** (sotto il livello top, fuori da `home`) | Cache shader del driver NVIDIA fuori da Steam (§50.0.1) — creato dopo il primo avvio e prima del driver (§2.5), con `chattr +C` |
+| `users/<utente>/appimages` | `/home/<utente>/AppImages` | **Sì** (sotto il livello top, fuori da `home`) | AppImage gestiti da Gear Lever (§16.9) — creato dopo il primo avvio (§2.5), copy-on-write |
 | `opt` | `/opt` | Segue root | Software di terze parti |
 | `cache` | `/var/cache` | Sì | Cache pacchetti, non ha senso versionarla |
 | `log` | `/var/log` | Sì | Preservata tra i rollback per diagnosi, ma non snapshottata |
@@ -123,16 +125,20 @@ Basato sul layout ufficiale SysGuides per Fedora 44, con l'aggiunta dei subvolum
 
 Le librerie giochi sono voluminose, cambiano di continuo (patch, shader cache, DLC) e sono banalmente reinstallabili da Steam/Epic/GOG. Includerle negli snapshot Btrfs gonfierebbe inutilmente lo spazio occupato dalle snapshot e allungherebbe i backup.
 
-**Modello: un subvolume a livello top per ogni percorso, montato solo in home.** Ogni cartella dati dei giochi è un subvolume fratello di `root` e `home` (non annidato), montato via `fstab` **esclusivamente** nel percorso in cui l'app lo cerca già:
+**Modello: un subvolume per ogni percorso e per ogni utente, fuori da `home`, montato solo in home.** Ogni cartella dati dei giochi (e quelle della cache NVIDIA e degli AppImage, vedi sotto) è un subvolume `users/<utente>/<nome>` del livello top: fuori da `root` e `home` (non annidato), montato via `fstab` **esclusivamente** nel percorso in cui l'app lo cerca già. `users` e `users/<utente>` sono cartelle normali; il nome dell'utente nel percorso fa sì che due utenti non montino mai gli stessi dati (con un nome unico, `02d` lanciato da un secondo utente gli monterebbe i subvolumi del primo e gliene cederebbe la proprietà).
 
 - **Nessuna configurazione da cambiare** in Steam, Heroic, Flatpak, ecc.: i percorsi restano quelli predefiniti, dentro la home (accessibili anche ai Flatpak con accesso alla home).
 - **Fuori dagli snapshot**: non sta dentro `home`, quindi uno snapshot di `home` contiene solo la cartella vuota del mount point. A differenza di un subvolume annidato, non impedisce di eliminare o sostituire `home` quando la si ripristina da uno snapshot.
 - **Un solo percorso per file**: niente mount doppio (es. `/games` + `~/Games`), che con SELinux farebbe alternare le etichette a ogni `restorecon` a seconda del percorso usato. Qui `restorecon` assegna sempre le etichette della home.
 - **Niente bind mount di sottocartelle** di un unico subvolume: richiederebbero di montarlo anche altrove, tornando al doppio percorso.
 
-I subvolumi non li crea l'installer perché l'utente KDE nasce solo al primo avvio (plasma-setup): un mount point in `/home/<utente>` creato prima rovinerebbe permessi e skeleton della home. Li crea `02d-home-subvolumes.sh` (§2.5) dall'elenco in [`configs/btrfs/home-subvolumes.conf`](configs/btrfs/home-subvolumes.conf) (una riga per subvolume: nome e percorso relativo alla home, oggi `games Games` e `steam .local/share/Steam/steamapps`): per isolare un'altra cartella basta aggiungere una riga e rilanciare lo script, con la cartella vuota o non ancora esistente (se contiene dati, spostali fuori prima e ricopiali dopo). Tutti hanno `chattr +C` (nessun copy-on-write: disattiva anche compressione e checksum su quei file).
+I subvolumi non li crea l'installer perché l'utente KDE nasce solo al primo avvio (plasma-setup): un mount point in `/home/<utente>` creato prima rovinerebbe permessi e skeleton della home. Li crea `02d-home-subvolumes.sh` (§2.5) dall'elenco in [`configs/btrfs/home-subvolumes.conf`](configs/btrfs/home-subvolumes.conf) (una riga per subvolume: nome, percorso relativo alla home e, facoltativo, `nocow`; oggi `games Games nocow`, `steam .local/share/Steam/steamapps nocow`, `nvcache .cache/nvidia nocow` e `appimages AppImages`): per isolare un'altra cartella basta aggiungere una riga e rilanciare lo script, con la cartella vuota o non ancora esistente (se contiene dati, spostali fuori prima e ricopiali dopo). Le voci `nocow` ricevono `chattr +C` (nessun copy-on-write, adatto ai file dei giochi riscritti di continuo: disattiva anche compressione e checksum su quei file); le altre restano copy-on-write, con compressione e checksum.
 
-> **Salvataggi Proton:** `steamapps/compatdata` contiene i prefissi Wine dei giochi, e con essi i salvataggi dei giochi senza Steam Cloud. Restano fuori da snapshot e backup come il resto della libreria: se un gioco non usa Steam Cloud, salvali a parte.
+**Cache shader NVIDIA.** Il driver NVIDIA tiene in `~/.cache/nvidia/GLCache` gli shader compilati per tutto ciò che non passa dal pre-caching di Steam (Lutris, i giochi Steam con il pre-caching spento, ma anche KWin e Plasma). Con il limite alzato e lo sfoltimento spento (§50.0.1) arriva a diversi GB, e a ogni aggiornamento del driver va rifatta da capo: negli snapshot e nei backup sarebbero solo GB da ricopiare. Il subvolume `nvcache` la tiene fuori. La cartella la crea solo il driver NVIDIA (la Mesa di Fedora usa `~/.cache/mesa_shader_cache`), per questo `02d` va lanciato prima del §10, quando è ancora vuota. I launcher Flatpak hanno la propria cache in `~/.var/app/<id>/cache`, che resta in `home`: va esclusa dai backup a mano (§15).
+
+**AppImage.** Lo stesso modello vale per `~/AppImages`, la cartella in cui Gear Lever (§16.9) tiene gli AppImage: file eseguibili riscaricabili dalla loro sorgente, che a ogni aggiornamento vengono sostituiti per intero. Fuori dagli snapshot di `home` e dai backup non si accumulano versioni vecchie. Il subvolume `appimages` resta copy-on-write: per file eseguibili i checksum Btrfs servono, e non vengono riscritti sul posto. I dati delle app restano invece nella home (§16.9).
+
+> **Salvataggi Proton:** `steamapps/compatdata` contiene i prefissi Wine dei giochi, e con essi i salvataggi dei giochi senza Steam Cloud. Restano fuori da snapshot e backup come il resto della libreria: se un gioco non usa Steam Cloud, salvali a parte con Ludusavi (§50.7), che li copia in una cartella della home inclusa nei backup.
 
 I backup che lavorano per percorso (Veeam, restic) non rispettano i confini dei subvolumi come fa Snapper: i percorsi elencati in `home-subvolumes.conf` vanno esclusi esplicitamente (§15).
 
@@ -240,19 +246,19 @@ zram ha priorità 100, quindi il kernel usa prima zram e scrive sul disco solo q
 - **Manutenzione Btrfs**: con lo swapfile attivo non si possono fare `balance` né sostituzioni di disco sulle zone che occupa. Prima di quelle operazioni: `sudo swapoff /var/swap/swapfile`.
 - **Cambiare dimensione o toglierlo**: `sudo swapoff /var/swap/swapfile && sudo rm /var/swap/swapfile`, poi rilancia lo script con la nuova `SWAP_SIZE`. Per toglierlo del tutto cancella anche le due righe di `fstab` che citano `/var/swap`.
 
-### 2.5 Subvolumi per i dati giochi
+### 2.5 Subvolumi della home: dati giochi e AppImage
 
 ```bash
 sudo bash scripts/02d-home-subvolumes.sh
 ```
 
-Crea i subvolumi dei dati giochi di §1.3/§1.4 (`games` → `~/Games`, `steam` → `~/.local/share/Steam/steamapps`), elencati in [`configs/btrfs/home-subvolumes.conf`](configs/btrfs/home-subvolumes.conf). Come `02c` gira sul **sistema installato**, perché l'utente nasce solo al primo avvio; va lanciato prima di Steam e dei launcher (§50), con le cartelle ancora vuote. Per ogni voce:
+Crea i subvolumi della home di §1.3/§1.4 (`games` → `~/Games`, `steam` → `~/.local/share/Steam/steamapps`, `nvcache` → `~/.cache/nvidia`, `appimages` → `~/AppImages`), elencati in [`configs/btrfs/home-subvolumes.conf`](configs/btrfs/home-subvolumes.conf). Come `02c` gira sul **sistema installato**, perché l'utente nasce solo al primo avvio; va lanciato **prima del driver NVIDIA (§10)**, perché il driver crea `~/.cache/nvidia` al primo login della sessione grafica, e comunque prima di Gear Lever (§16.9), di Steam e dei launcher (§50), con le cartelle ancora vuote. Se aggiungi una voce su un sistema già configurato e la cartella esiste già: per `~/.cache/nvidia` basta cancellarla (è una cache) da una console testuale (Ctrl+Alt+F3) con Plasma chiuso, poi rilanciare lo script; per le altre sposta fuori i dati e ricopiali dopo. Per ogni voce:
 
-1. crea il subvolume a livello top, se non c'è;
-2. aggiunge la riga in `/etc/fstab` (con copia di sicurezza `fstab.bkp.<data>`) e lo monta nella home dell'utente che lancia `sudo`;
-3. imposta `chattr +C` finché la cartella è vuota, il proprietario e le etichette SELinux della home.
+1. crea il subvolume `users/<utente>/<nome>` sotto il livello top, se non c'è (`<utente>` è chi lancia `sudo`);
+2. aggiunge la riga in `/etc/fstab` (con copia di sicurezza `fstab.bkp.<data>`) e lo monta nella home di quell'utente;
+3. imposta il proprietario e le etichette SELinux della home e, per le voci `nocow`, `chattr +C` finché la cartella è vuota.
 
-È idempotente: i percorsi già montati vengono saltati, quelli con dati dentro vengono segnalati e non toccati. Per isolare un'altra cartella, vedi §1.4.
+È idempotente: i percorsi già montati vengono saltati, quelli con dati dentro vengono segnalati e non toccati. Per un altro utente si rilancia con `sudo` da quell'utente, dopo il suo primo login: avrà i suoi subvolumi. Per isolare un'altra cartella, vedi §1.4.
 
 Script: [`scripts/02a-live-prepare-installer.sh`](scripts/02a-live-prepare-installer.sh), [`scripts/02b-live-finalize-install.sh`](scripts/02b-live-finalize-install.sh), [`scripts/02c-swap-subvolume.sh`](scripts/02c-swap-subvolume.sh), [`scripts/02d-home-subvolumes.sh`](scripts/02d-home-subvolumes.sh)
 
@@ -571,7 +577,7 @@ snapper ls
 snapper -c home ls
 ```
 
-I subvolumi dei giochi (`games`, `steam`, creati in §2.5) **non hanno una config Snapper**: stanno fuori da `root` e `home`, quindi restano esclusi senza ulteriori azioni (§1.4).
+I subvolumi della home (`games`, `steam`, `nvcache`, `appimages`, creati in §2.5) **non hanno una config Snapper**: stanno fuori da `root` e `home`, quindi restano esclusi senza ulteriori azioni (§1.4).
 
 Script: [`scripts/09-btrfs-snapper.sh`](scripts/09-btrfs-snapper.sh)
 
@@ -592,7 +598,7 @@ nvidia-smi
 vainfo        # "VA-API NVDEC driver" e l'elenco dei profili (H.264, HEVC, AV1…)
 ```
 
-Lo script controlla prima il repo (§6), la chiave MOK (§7) e che sia in esecuzione l'ultimo kernel installato (il riavvio di §3: dkms porta gli header solo per quello). Poi installa:
+Lo script controlla prima il repo (§6), la chiave MOK (§7) e che sia in esecuzione l'ultimo kernel installato (il riavvio di §3: dkms porta gli header solo per quello). Segnala anche se `~/.cache/nvidia` non è ancora il subvolume `nvcache`: va creato con §2.5 **prima** di questo script, perché dal primo login con il driver la cartella si riempie e `02d` non la tocca più (§1.4). Poi installa:
 
 - `dkms-nvidia`: solo il modulo open. DKMS lo compila e lo firma con la MOK, anche per ogni kernel futuro. Una build fallita non ferma dnf, quindi lo script verifica per ogni kernel che il modulo ci sia, sia open e firmato, e lo compila se manca.
 - `nvidia-driver`, `nvidia-settings` e `nvidia-driver-cuda` (`nvidia-smi`, CUDA, NVENC).
@@ -839,7 +845,7 @@ for s in scripts/15-backup--*.sh; do sudo bash "$s"; done
 | 15.2 | restic / Backrest | Backup incrementale cifrato, granulare, con interfaccia web (Backrest) | [`15-backup--restic.sh`](scripts/15-backup--restic.sh) |
 | 15.3 | MEGA / OneDrive / GDrive / Dropbox | Sync dei soli file più importanti (documenti, non l'intero sistema) | nessuno: istruzioni sotto |
 
-**Escludi sempre** i subvolumi dei giochi (§1.4: `~/Games`, `~/.local/share/Steam/steamapps` e ogni altra voce di `configs/btrfs/home-subvolumes.conf`) da qualunque job di backup — verifica in particolare Veeam e restic, che lavorano per percorso e non rispettano automaticamente i confini dei subvolumi Btrfs come fa Snapper. Gli script stampano l'elenco dei percorsi da escludere. Se hai creato lo swap su disco (§2.4), escludi anche `/var/swap`.
+**Escludi sempre** i subvolumi della home (§1.4: `~/Games`, `~/.local/share/Steam/steamapps`, `~/.cache/nvidia`, `~/AppImages` e ogni altra voce di `configs/btrfs/home-subvolumes.conf`) da qualunque job di backup — verifica in particolare Veeam e restic, che lavorano per percorso e non rispettano automaticamente i confini dei subvolumi Btrfs come fa Snapper. Gli script stampano l'elenco dei percorsi da escludere, di tutti gli utenti (le righe di `/etc/fstab` che montano `users/<utente>/<nome>`). Escludi anche le cache dei Flatpak, `~/.var/app/*/cache`: dentro ci sono le cache shader dei launcher Flatpak (Heroic, Bottles, Faugus), che si ricreano da sole. Se hai creato lo swap su disco (§2.4), escludi anche `/var/swap`.
 
 **Segreti nel filesystem**: `/var/lib/dkms/mok.key` (chiave MOK, §7) apre la catena Secure Boot. Escludila dai backup non cifrati, oppure usa solo destinazioni cifrate (restic lo è sempre).
 
@@ -892,6 +898,7 @@ for s in scripts/16-apps--*.sh; do sudo bash "$s"; done
 | 16.6 | Discord | Flatpak | [`16-apps--discord.sh`](scripts/16-apps--discord.sh) |
 | 16.7 | Flatseal (permessi dei Flatpak) | Flatpak | [`16-apps--flatseal.sh`](scripts/16-apps--flatseal.sh) |
 | 16.8 | Warehouse (gestione dei Flatpak) | Flatpak | [`16-apps--warehouse.sh`](scripts/16-apps--warehouse.sh) |
+| 16.9 | Gear Lever (gestione degli AppImage) | Flatpak + `fuse-libs` Fedora | [`16-apps--gearlever.sh`](scripts/16-apps--gearlever.sh) |
 
 Yakuake, Kate e KeePassXC sono nel software di base (§5).
 
@@ -905,7 +912,7 @@ sudo bash scripts/16-apps--0-1-flathub.sh
 
 Le app Flatpak di questa guida arrivano da [Flathub](https://flathub.org). Fedora preinstalla il remote `flathub`, ma **spento** (pacchetto `fedora-flathub-remote`), e `fedora-third-party disable` della §6 lo lascia così. Per questo il classico `flatpak remote-add --if-not-exists flathub …` da solo non basta: trova il remote già presente, non lo riaccende, e l'installazione fallisce con `Can't fetch summary from disabled remote 'flathub'`. Lo script aggiunge il remote se manca e lo abilita (`flatpak remote-modify --enable flathub`).
 
-Gli script che installano Flatpak (§16.1, §16.3, §16.5–§16.8, §50.2–§50.5) fanno comunque lo stesso controllo da soli, quindi funzionano anche lanciati singolarmente. Rilanciare lo script della §6 non spegne di nuovo Flathub.
+Gli script che installano Flatpak (§16.1, §16.3, §16.5–§16.9, §50.2–§50.5, §50.7) fanno comunque lo stesso controllo da soli, quindi funzionano anche lanciati singolarmente. Rilanciare lo script della §6 non spegne di nuovo Flathub.
 
 #### 16.0.2 Font
 
@@ -1008,6 +1015,20 @@ sudo bash scripts/16-apps--warehouse.sh
 
 Flatpak da Flathub (`io.github.flattool.Warehouse`): gestisce le app Flatpak installate, con il ritorno a una versione precedente, i dati delle app e quelli lasciati dalle app disinstallate.
 
+### 16.9 Gear Lever
+
+```bash
+sudo bash scripts/16-apps--gearlever.sh
+```
+
+Flatpak da Flathub (`it.mijorus.gearlever`): integra gli AppImage nel menu delle applicazioni (voce `.desktop` e icona) e li aggiorna dalla loro sorgente (release GitHub/GitLab, URL fisso), su richiesta e non in automatico. Trascinato un AppImage nella finestra, Gear Lever lo **sposta** in `~/AppImages` (cartella predefinita, si cambia nelle preferenze). Ha accesso in lettura e scrittura a tutto il filesystem (`--filesystem=host:rw`): è un gestore di file eseguibili, la sandbox qui non contiene nulla.
+
+Lo script installa anche `fuse-libs` dai repo Fedora: gli AppImage partono sull'host, fuori dalla sandbox di Gear Lever, e quelli costruiti con il runtime classico montano la propria immagine con `libfuse.so.2`, che Fedora KDE non installa (i più recenti, con runtime statico, non ne hanno bisogno).
+
+**Dove stanno i dati.** Un AppImage non è in sandbox: è un programma nativo impacchettato in un solo file, e scrive configurazione, dati e cache nei percorsi XDG della home come un programma installato con `dnf` (`~/.config/<app>`, `~/.local/share/<app>`, `~/.cache/<app>`). Fa eccezione solo chi crea accanto al file una cartella `<nome>.AppImage.home` o `<nome>.AppImage.config` (modalità portatile, `--appimage-portable-home`): da quel momento i dati vanno lì, cioè in `~/AppImages`, fuori da snapshot e backup come il resto di quella cartella; meglio non usarla. Negli altri casi i dati stanno in `home`, inclusi in snapshot (§9) e backup (§15) come quelli di ogni altro programma.
+
+`~/AppImages` invece è il subvolume `appimages` (§1.4), fuori da snapshot e backup: va creato con §2.5 **prima** di installare Gear Lever, con la cartella ancora vuota (lo script lo controlla e, se manca, lo segnala). Gli AppImage si riscaricano dalla loro sorgente; uno che ti preme conservare anche se l'autore lo ritira, copialo a parte in una cartella inclusa nei backup.
+
 Script: [`scripts/16-apps--*.sh`](scripts/) (uno per programma, vedi tabella)
 
 ---
@@ -1040,13 +1061,13 @@ Script: [`scripts/17-kde-session.sh`](scripts/17-kde-session.sh)
 
 ## 50. Gaming
 
-Uno script per launcher, `50-gaming--<nome>.sh`: sono indipendenti e si lanciano solo per i launcher che servono. Steam (§50.0.1) va per primo, per questo il suo script ha il prefisso `0-1`: stabilisce la baseline Proton/32 bit e porta GameMode e MangoHud. Tutti insieme:
+Uno script per programma (launcher e strumenti), `50-gaming--<nome>.sh`: sono indipendenti e si lanciano solo per quelli che servono. Steam (§50.0.1) va per primo, per questo il suo script ha il prefisso `0-1`: stabilisce la baseline Proton/32 bit e porta GameMode e MangoHud. Tutti insieme:
 
 ```bash
 for s in scripts/50-gaming--*.sh; do sudo bash "$s"; done
 ```
 
-| § | Launcher | Metodo | Script |
+| § | Programma | Metodo | Script |
 |---|---|---|---|
 | 50.0.1 | Steam, GameMode, MangoHud | Nativo da negativo17 | [`50-gaming--0-1-steam.sh`](scripts/50-gaming--0-1-steam.sh) |
 | 50.1 | Lutris | Nativo Fedora | [`50-gaming--lutris.sh`](scripts/50-gaming--lutris.sh) |
@@ -1055,6 +1076,7 @@ for s in scripts/50-gaming--*.sh; do sudo bash "$s"; done
 | 50.4 | Faugus Launcher | Flatpak | [`50-gaming--faugus.sh`](scripts/50-gaming--faugus.sh) |
 | 50.5 | ProtonPlus | Flatpak | [`50-gaming--protonplus.sh`](scripts/50-gaming--protonplus.sh) |
 | 50.6 | Giocare: opzioni di lancio, Proton, HDR | Solo testo | — |
+| 50.7 | Ludusavi (backup dei salvataggi) | Flatpak | [`50-gaming--ludusavi.sh`](scripts/50-gaming--ludusavi.sh) |
 
 I Flatpak arrivano da Flathub: ogni script lo attiva da solo se serve (§16.0.1). I dati dei launcher vanno in `~/Games`, che è già un subvolume dedicato (§1.4).
 
@@ -1070,6 +1092,12 @@ Nativo da negativo17 (§6), mai Flatpak. Lo script installa anche GameMode e Man
 
 - Dall'aggiornamento stabile dell'11/11/2026 il **client Linux è a 64 bit** e gira in un container Steam Runtime. Le librerie a 32 bit restano obbligatorie (giochi a 32 bit, parti di Steam Runtime 1): il pacchetto `steam` porta le sue dipendenze i686, ma **non** `nvidia-driver-libs.i686`, che installa §10. Senza, Steam dà "GLX error".
 - Il container usa le librerie NVIDIA dell'host: dopo un aggiornamento del driver va riavviato il sistema (§10).
+
+**Cache degli shader.** Il driver NVIDIA tiene al massimo 1 GiB di shader compilati per cache: i giochi con molti shader lo superano, il driver sfoltisce e ricompila a ogni avvio (scatti, CPU al 100%, *Processing Vulkan shaders* ripetuto prima di ogni partita). Lo script installa [`configs/environment.d/90-nvidia-shader-cache.conf`](configs/environment.d/90-nvidia-shader-cache.conf) in `/etc/environment.d/`, che porta il limite a 10 GiB (`__GL_SHADER_DISK_CACHE_SIZE`) e spegne lo sfoltimento (`__GL_SHADER_DISK_CACHE_SKIP_CLEANUP=1`) per tutta la sessione, quindi anche per Lutris, Heroic e gli altri launcher: vale dal prossimo riavvio (uscire e rientrare non basta se il gestore systemd dell'utente resta attivo). Messe solo nelle opzioni di avvio di un gioco non sempre bastano: in alcune segnalazioni la cache veniva sfoltita lo stesso tra un avvio e l'altro.
+
+In Steam → *Impostazioni* → *Download* → *Pre-caching degli shader* lascia **attivi** sia il pre-caching sia l'elaborazione in background degli shader Vulkan: Steam scarica le pipeline Vulkan registrate da altri giocatori (Fossilize) e le compila in locale per la tua GPU e il tuo driver prima del lancio: è il passo *Processing Vulkan shaders*. Con il pre-caching attivo la cache di ogni gioco Steam sta in `steamapps/shadercache/<appid>`, cioè nel subvolume `steam`, fuori da snapshot e backup (§1.4). Per i giochi fuori da Steam il driver usa `~/.cache/nvidia`, che è il subvolume `nvcache` (§1.4), anch'esso fuori da snapshot e backup; i launcher Flatpak usano la propria cache in `~/.var/app/<id>/cache`, da escludere dai backup (§15).
+
+Se un gioco elabora gli shader a ogni avvio anche con il limite alzato, spegni il pre-caching: Steam non indica più al driver la sua cartella, e ogni gioco compila i propri shader una volta sola al primo avvio, in `~/.cache/nvidia` (subvolume `nvcache`). Su NVIDIA è un problema noto e ancora aperto ([steam-for-linux#11392](https://github.com/ValveSoftware/steam-for-linux/issues/11392), con segnalazioni di ottobre 2026 su RTX 5080 e Fedora). Il pre-caching vale per tutti i giochi, non per uno solo.
 
 ### 50.1 Lutris
 
@@ -1150,7 +1178,21 @@ Fonti: README di [Proton](https://github.com/ValveSoftware/Proton) e di [GE-Prot
 
 **gamescope** (opzionale, non installato dagli script) è il compositor di Valve, quello di Steam Deck: avvia il gioco in una finestra a risoluzione e refresh fissati, con un suo HDR. Serve solo se un gioco non gestisce bene risoluzione o refresh. `sudo dnf install gamescope`; il pacchetto Fedora ha già il permesso per la priorità in tempo reale (`--rt`), quindi niente `setcap`. Opzioni di lancio, per esempio: `gamescope -W 3840 -H 2160 -r 240 --hdr-enabled -- %command%`. Dentro gamescope non si aggiunge `PROTON_ENABLE_WAYLAND`.
 
-Script: [`scripts/50-gaming--*.sh`](scripts/) (uno per launcher, vedi tabella; §50.6 non ha script)
+### 50.7 Ludusavi
+
+```bash
+sudo bash scripts/50-gaming--ludusavi.sh
+```
+
+Copia i salvataggi dei giochi in una cartella di backup, riconoscendoli dal database di PCGamingWiki: compresi quelli nei prefissi Proton di `steamapps/compatdata` e di Heroic e Lutris, che stanno nei subvolumi esclusi da snapshot e backup (§1.4). Flatpak `com.github.mtkennerly.ludusavi`, con accesso a tutta la home.
+
+- Al primo avvio scegli la cartella di backup: nella home, ma **fuori** da `~/Games` e da `~/.local/share/Steam/steamapps`, così i backup di §15 la includono.
+- Nella scheda delle cartelle (*roots*) controlla che ci siano Steam (`~/.local/share/Steam`), Heroic e Lutris: Ludusavi le cerca da solo al primo avvio, ma non sempre le trova tutte.
+- Serve anche a ripristinare i salvataggi dopo una reinstallazione o su un altro PC.
+
+Il backup si lancia a mano dall'interfaccia, oppure da terminale con `flatpak run com.github.mtkennerly.ludusavi backup --force`, anche da un timer systemd dell'utente se lo vuoi periodico.
+
+Script: [`scripts/50-gaming--*.sh`](scripts/) (uno per programma, vedi tabella; §50.6 non ha script)
 
 ---
 
@@ -1176,7 +1218,7 @@ La tabella elenca i comandi per ripetere a mano ogni controllo:
 | Mount | `findmnt --verify`, `findmnt --mountpoint <percorso>` | ogni riga di `/etc/fstab` montata, salvo swap e `noauto` |
 | Snapper | `snapper ls && snapper -c home ls` | configurazioni `root`/`home` attive (§9) |
 | Swap | `swapon --show` | `/dev/zram0` con priorità 100; se hai fatto §2.4, anche `/var/swap/swapfile` con priorità più bassa |
-| Subvolumi giochi | `findmnt --mountpoint ~/Games`, `findmnt --mountpoint ~/.local/share/Steam/steamapps` (uno alla volta: con due argomenti `findmnt` li legge come sorgente e destinazione) | montati da `[/games]` e `[/steam]`, con `chattr +C` (§1.4) |
+| Subvolumi della home | `findmnt --mountpoint ~/Games`, `findmnt --mountpoint ~/.local/share/Steam/steamapps`, `findmnt --mountpoint ~/.cache/nvidia`, `findmnt --mountpoint ~/AppImages` (uno alla volta: con due argomenti `findmnt` li legge come sorgente e destinazione) | montati da `[/users/<utente>/games]`, `[/users/<utente>/steam]`, `[/users/<utente>/nvcache]` e `[/users/<utente>/appimages]`; i primi tre con `chattr +C` (§1.4) |
 | Secure Boot | `mokutil --sb-state` | `SecureBoot enabled` |
 | Chiave MOK | `mokutil --test-key /var/lib/dkms/mok.pub` | `is already enrolled` (se manca dopo un aggiornamento del BIOS: §7.1) |
 | Chiavi Microsoft 2023 | `mokutil --kek`, `mokutil --db` | `Microsoft Corporation KEK 2K CA 2023` e `Microsoft UEFI CA 2023`; se mancano è solo una nota (§7.2) |
@@ -1216,6 +1258,9 @@ Script: [`scripts/99-verify.sh`](scripts/99-verify.sh)
 - Installer: [configurazione Anaconda (`anaconda.conf`, profili)](https://github.com/rhinstaller/anaconda/tree/main/data), [`liveinst`: kickstart non supportato sulle live](https://github.com/rhinstaller/anaconda/blob/main/data/liveinst/liveinst)
 - Codec, driver NVIDIA, Steam: [negativo17 — Multimedia](https://negativo17.org/multimedia/), [NVIDIA driver](https://negativo17.org/nvidia-driver/), [Changes to the NVIDIA driver packages (1/10/2026)](https://negativo17.org/changes-to-the-nvidia-driver-packages/), [Updates to the Steam package (21/5/2026)](https://negativo17.org/updates-to-the-steam-package/)
 - Steam client Linux a 64 bit: [GamingOnLinux, aggiornamento dell'11/11/2026](https://www.gamingonlinux.com/2026/11/steam-update-for-november-11-brings-a-64bit-linux-client-steam-achievement-sets-and-more/)
+- Cache shader NVIDIA e pre-caching di Steam: [README del driver NVIDIA, variabili OpenGL](https://download.nvidia.com/XFree86/Linux-x86_64/580.95.05/README/openglenvvariables.html) (percorso predefinito `~/.cache/nvidia/GLCache`), [steam-for-linux#11392](https://github.com/ValveSoftware/steam-for-linux/issues/11392) (aperto, commenti fino a ottobre 2026), [steam-for-linux#9803](https://github.com/ValveSoftware/steam-for-linux/issues/9803)
+- Gear Lever: [repository](https://github.com/mijorus/gearlever) (cartella predefinita `~/AppImages` nello schema GSettings), [manifest Flathub](https://github.com/flathub/it.mijorus.gearlever) (permessi), [Flathub](https://flathub.org/apps/it.mijorus.gearlever) (v4.6.2)
+- Ludusavi: [repository e documentazione](https://github.com/mtkennerly/ludusavi) (v0.31.0, aprile 2026), [Flathub](https://flathub.org/apps/com.github.mtkennerly.ludusavi)
 - Font Microsoft: `lpf-mscore-fonts` di [RPM Fusion](https://rpmfusion.org) (solo lo spec), checksum incrociati con [AUR ttf-ms-fonts](https://aur.archlinux.org/packages/ttf-ms-fonts)
 - Firme RPM obbligatorie da Fedora 45: [Changes/Enforcing signature checking by default](https://fedoraproject.org/wiki/Changes/Enforcing_signature_checking_by_default)
 - Kernel gaming: [CachyOS/copr-linux-cachyos](https://github.com/CachyOS/copr-linux-cachyos), [firma MOK del kernel CachyOS su Fedora (gist)](https://gist.github.com/mikaeldui/bf3cd9b6932ff3a2d49b924def778ebb)

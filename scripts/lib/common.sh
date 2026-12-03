@@ -85,27 +85,51 @@ repo_limit() {
   dnf config-manager setopt "$repo.includepkgs=$*"
 }
 
-# Subvolumi Btrfs per i dati giochi (§1.4): l'elenco sta in configs/btrfs/home-subvolumes.conf
-# (righe "<subvolume> <percorso relativo alla home>"). home_subvols_load lo legge e riempie
-# HOME_SUBVOL_NAMES e HOME_SUBVOL_PATHS (stesso indice); si ferma con die su una riga non
+# Subvolumi Btrfs della home (dati giochi, cache shader NVIDIA, AppImage, §1.4): l'elenco sta in
+# configs/btrfs/home-subvolumes.conf (righe "<subvolume> <percorso relativo alla home> [nocow]").
+# home_subvols_load lo legge e riempie HOME_SUBVOL_NAMES, HOME_SUBVOL_PATHS e HOME_SUBVOL_NOCOW
+# (1 se la riga ha "nocow", altrimenti 0; stesso indice); si ferma con die su una riga non
 # valida, così 02d (creazione, §2.5), i backup (§15) e 99-verify.sh vedono sempre la stessa lista.
 HOME_SUBVOLS_CONF=../configs/btrfs/home-subvolumes.conf   # relativo a scripts/ (cd negli script)
 home_subvols_load() {
-  local line name rel extra n=0
-  HOME_SUBVOL_NAMES=() HOME_SUBVOL_PATHS=()
-  [ -r "$HOME_SUBVOLS_CONF" ] || die "Manca $HOME_SUBVOLS_CONF (elenco dei subvolumi giochi, §1.4)."
+  local line name rel attr extra n=0
+  HOME_SUBVOL_NAMES=() HOME_SUBVOL_PATHS=() HOME_SUBVOL_NOCOW=()
+  [ -r "$HOME_SUBVOLS_CONF" ] || die "Manca $HOME_SUBVOLS_CONF (elenco dei subvolumi della home, §1.4)."
   while IFS= read -r line || [ -n "$line" ]; do
     n=$((n + 1))
     line="${line%%#*}"
-    read -r name rel extra <<<"$line" || true
+    read -r name rel attr extra <<<"$line" || true
     [ -n "$name" ] || continue
-    [[ -n "$rel" && -z "$extra" && "$name" =~ ^[A-Za-z0-9._-]+$ && "$name" != . && "$name" != .. \
+    [[ -n "$rel" && -z "$extra" && ( -z "$attr" || "$attr" == nocow ) && "$name" =~ ^[A-Za-z0-9._-]+$ && "$name" != . && "$name" != .. \
        && "$rel" != /* && "/$rel/" != */../* && "/$rel/" != */./* ]] \
-      || die "$HOME_SUBVOLS_CONF, riga $n non valida: '$line' (formato: <subvolume> <percorso relativo alla home>)"
+      || die "$HOME_SUBVOLS_CONF, riga $n non valida: '$line' (formato: <subvolume> <percorso relativo alla home> [nocow])"
     HOME_SUBVOL_NAMES+=("$name")
     HOME_SUBVOL_PATHS+=("${rel%/}")
+    if [ "$attr" = nocow ]; then HOME_SUBVOL_NOCOW+=(1); else HOME_SUBVOL_NOCOW+=(0); fi
   done < "$HOME_SUBVOLS_CONF"
   [ "${#HOME_SUBVOL_NAMES[@]}" -gt 0 ] || warn "$HOME_SUBVOLS_CONF non elenca nessun subvolume."
+}
+
+# Percorso, dal livello top del filesystem, del subvolume $2 dell'utente $1: users/<utente>/<nome>.
+# Un subvolume per utente, così due utenti non montano mai gli stessi dati (§1.4). "users" e
+# "users/<utente>" sono cartelle normali del livello top, fuori da root e home come i subvolumi.
+home_subvol_path() {
+  [[ "$1" =~ ^[A-Za-z0-9._-]+$ && "$1" != . && "$1" != .. ]] || die "Nome utente non valido per un subvolume: '$1'"
+  printf 'users/%s/%s\n' "$1" "$2"
+}
+
+# Mount point dei subvolumi della home di TUTTI gli utenti (da escludere dai backup, §15): le
+# righe di /etc/fstab che montano users/<utente>/<nome>. Se 02d non è ancora stato lanciato,
+# quelli previsti dall'elenco per l'utente che lancia sudo.
+home_subvol_targets() {
+  local found rel
+  found="$(awk '$1 !~ /^#/ && $3 == "btrfs" && $4 ~ /(^|,)subvol=\/?users\// {print $2}' /etc/fstab)"
+  if [ -n "$found" ]; then
+    printf '%s\n' "$found"
+  else
+    home_subvols_load
+    for rel in "${HOME_SUBVOL_PATHS[@]}"; do printf '/home/%s/%s\n' "${SUDO_USER:-$USER}" "$rel"; done
+  fi
 }
 
 # Chiave MOK (§7): creata da 02b, usata da DKMS per i moduli NVIDIA e dall'hook di firma

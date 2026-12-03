@@ -5,7 +5,7 @@
 # lanciato perché clonerebbe grub-btrfs da sé, senza versione fissata.
 # Limiti degli snapshot di root (variabili): SNAP_DAILY giornalieri (timeline una volta al
 # giorno, niente orari), SNAP_NUMBER pre/post di dnf, SNAP_IMPORTANT importanti (rollback).
-# I subvolumi dei dati giochi (§1.4) li crea 02d-home-subvolumes.sh (§2.5).
+# I subvolumi della home (dati giochi, AppImage, §1.4) li crea 02d-home-subvolumes.sh (§2.5).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 source lib/common.sh
@@ -101,4 +101,4 @@ info "Verifica configurazioni Snapper"
 snapper ls || true
 snapper -c home ls || true
 
-ok "Snapshot system pronto. I subvolumi dati giochi (§2.5) restano fuori dagli snapshot senza configurazione aggiuntiva."
+ok "Snapshot system pronto. I subvolumi della home (§2.5) restano fuori dagli snapshot senza configurazione aggiuntiva."

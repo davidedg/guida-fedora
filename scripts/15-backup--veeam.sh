@@ -50,9 +50,7 @@ systemctl enable --now veeamservice.service
 ok "Veeam $(rpm -q veeam-nosnap --qf '%{version}') installato. Primo avvio: sudo veeam (accetta la EULA, poi crea il job)."
 
 echo
-warn "Nel job Veeam escludi sempre i subvolumi dati giochi (§1.4):"
-home_subvols_load
-for rel in "${HOME_SUBVOL_PATHS[@]}"; do
-  warn "  /home/${SUDO_USER:-$USER}/$rel"
-done
+warn "Nel job Veeam escludi sempre i subvolumi della home (§1.4):"
+while IFS= read -r t; do warn "  $t"; done < <(home_subvol_targets)
+warn "Escludi anche le cache dei Flatpak (cache shader dei launcher, §15): /home/*/.var/app/*/cache"
 warn "Se il job non è cifrato, escludi anche $MOK_DIR/mok.key (chiave MOK, §7)."

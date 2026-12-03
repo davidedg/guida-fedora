@@ -2,6 +2,9 @@
 # Sezione 10: driver NVIDIA (RTX 5080/Blackwell) da negativo17: dkms-nvidia (solo modulo open),
 # firmato da DKMS con la chiave MOK (§7). Mai akmod (escluso da 06). Nessun blacklist o
 # parametro kernel a mano: li gestisce nvidia-kmod-common (nvidia-boot-update, modprobe.d).
+# Va lanciato dopo scripts/02d-home-subvolumes.sh (§2.5): il driver crea ~/.cache/nvidia (cache
+# shader) al primo login, e 02d vi monta il subvolume nvcache solo se la cartella è vuota; se non
+# è montato lo segnala soltanto.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
 source lib/common.sh
@@ -17,6 +20,10 @@ pkg_installed rpmfusion-nonfree-release && die "RPM Fusion presente: incompatibi
 if ! mok_enrolled; then
   warn "La chiave MOK non risulta registrata: con Secure Boot il modulo verrà rifiutato (§7)."
 fi
+REAL_HOME="$(getent passwd "${SUDO_USER:-$USER}" | cut -d: -f6)"
+src="$(findmnt --mountpoint "$REAL_HOME/.cache/nvidia" -no SOURCE 2>/dev/null || true)"
+[[ "$src" == *"[/$(home_subvol_path "${SUDO_USER:-$USER}" nvcache)]" ]] \
+  || warn "$REAL_HOME/.cache/nvidia non è montato dal subvolume nvcache: lancia prima sudo bash scripts/02d-home-subvolumes.sh (§2.5), finché la cartella non esiste."
 
 # Lo scriptlet di dkms-nvidia compila per il kernel IN ESECUZIONE, e dkms porta gli header
 # (kernel-devel-matched) solo dell'ultimo kernel installato: devono coincidere.

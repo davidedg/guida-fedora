@@ -99,14 +99,16 @@ for cfg in root home; do
 done
 raw snapper ls
 
-section "Subvolumi dati giochi (§2.5)"
+section "Subvolumi della home (§2.5)"
 home_subvols_load
 for i in "${!HOME_SUBVOL_NAMES[@]}"; do
-  name="${HOME_SUBVOL_NAMES[i]}"
+  name="$(home_subvol_path "$REAL_USER" "${HOME_SUBVOL_NAMES[i]}")"
   target="$REAL_HOME/${HOME_SUBVOL_PATHS[i]}"
   src="$(findmnt --mountpoint "$target" -no SOURCE 2>/dev/null)"
   if [[ "$src" != *"[/$name]" ]]; then
     fail "$target non è montato dal subvolume $name (sudo bash scripts/02d-home-subvolumes.sh)"
+  elif [ "${HOME_SUBVOL_NOCOW[i]}" -eq 0 ]; then
+    ok "$target <- $name"
   elif lsattr -d "$target" 2>/dev/null | awk '{print $1}' | grep -q C; then
     ok "$target <- $name (nodatacow)"
   else
@@ -335,6 +337,20 @@ else
     fi
   else
     note "ntsync-autoload non installato: Proton non usa ntsync"
+  fi
+  # Cache shader NVIDIA (§50.0.1): il file deve esserci e la sessione deve averlo già letto.
+  if [ -f /etc/environment.d/90-nvidia-shader-cache.conf ]; then
+    sess_env="$(runuser -u "$REAL_USER" -- env XDG_RUNTIME_DIR="/run/user/$(id -u "$REAL_USER")" \
+      systemctl --user show-environment 2>/dev/null)"
+    if ! systemctl is-active -q "user@$(id -u "$REAL_USER").service"; then
+      note "Cache shader NVIDIA configurata; $REAL_USER non ha una sessione attiva: rilancia dopo il login per controllarla"
+    elif [[ "$sess_env" == *__GL_SHADER_DISK_CACHE_SKIP_CLEANUP=1* ]]; then
+      ok "Cache shader NVIDIA: limite alzato e sfoltimento spento nella sessione di $REAL_USER"
+    else
+      note "Cache shader NVIDIA configurata ma non ancora nella sessione di $REAL_USER: riavvia"
+    fi
+  else
+    fail "/etc/environment.d/90-nvidia-shader-cache.conf mancante (sudo bash scripts/50-gaming--0-1-steam.sh)"
   fi
 fi
 

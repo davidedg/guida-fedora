@@ -13,8 +13,6 @@ ok "$(restic version | head -n1)"
 warn "Backrest: scarica l'ultimo binario dalla pagina ufficiale del progetto."
 
 echo
-warn "Nei backup restic escludi sempre i subvolumi dati giochi (§1.4):"
-home_subvols_load
-for rel in "${HOME_SUBVOL_PATHS[@]}"; do
-  warn "  /home/${SUDO_USER:-$USER}/$rel"
-done
+warn "Nei backup restic escludi sempre i subvolumi della home (§1.4):"
+while IFS= read -r t; do warn "  $t"; done < <(home_subvol_targets)
+warn "Escludi anche le cache dei Flatpak (cache shader dei launcher, §15): /home/*/.var/app/*/cache"

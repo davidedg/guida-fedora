@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# Sezione 2.5: subvolumi Btrfs per i dati giochi (§1.4), elencati in
-# configs/btrfs/home-subvolumes.conf (subvolume e percorso relativo alla home; oggi
-# games -> ~/Games e steam -> ~/.local/share/Steam/steamapps). Come 02c gira sul SISTEMA
-# INSTALLATO, dopo il primo avvio (l'utente nasce con plasma-setup), e prima di installare
-# Steam e i launcher (§50).
-# Ogni subvolume sta a livello top (fratello di root/home, non annidato), quindi fuori dagli
-# snapshot di Snapper (§9), ed è montato via fstab solo nel percorso della home in cui l'app lo
-# cerca: nessuna config da cambiare nelle app, un solo percorso per file (SELinux coerente).
-# Da vuoto riceve chattr +C (niente copy-on-write: file grandi riscritti spesso).
+# Sezione 2.5: subvolumi Btrfs della home (§1.4), elencati in configs/btrfs/home-subvolumes.conf
+# (subvolume e percorso relativo alla home; oggi games -> ~/Games,
+# steam -> ~/.local/share/Steam/steamapps, nvcache -> ~/.cache/nvidia e appimages -> ~/AppImages).
+# Come 02c gira sul SISTEMA INSTALLATO, dopo il primo avvio (l'utente nasce con plasma-setup), e
+# prima del driver NVIDIA (§10: crea ~/.cache/nvidia al primo login), di Gear Lever (§16.9), di
+# Steam e dei launcher (§50).
+# Ogni subvolume sta sotto il livello top, in users/<utente>/<nome> (fuori da root e home, non
+# annidato), quindi fuori dagli snapshot di Snapper (§9), ed è montato via fstab solo nel percorso
+# della home in cui l'app lo cerca: nessuna config da cambiare nelle app, un solo percorso per file
+# (SELinux coerente). Un gruppo di subvolumi per utente: per un altro utente si rilancia lo script
+# con sudo da quell'utente.
+# Le voci marcate "nocow" ricevono, da vuote, chattr +C (niente copy-on-write: file grandi
+# riscritti spesso).
 # Idempotente: i percorsi già montati vengono saltati, quelli con dati dentro segnalati e non
 # toccati. fstab viene copiato in fstab.bkp.<data> prima di aggiungere righe.
 set -euo pipefail
@@ -16,7 +20,7 @@ source lib/common.sh
 require_root
 
 REAL_USER="${SUDO_USER:-$USER}"
-[ "$REAL_USER" != root ] || die "Lancia lo script con sudo da utente normale: i subvolumi giochi vanno montati nella sua home."
+[ "$REAL_USER" != root ] || die "Lancia lo script con sudo da utente normale: i subvolumi vanno montati nella sua home."
 REAL_HOME="$(getent passwd "$REAL_USER" | cut -d: -f6)"
 [ "$(findmnt -no FSTYPE /)" = btrfs ] || die "/ non è Btrfs (§1.2)."
 FS_UUID="$(findmnt -no UUID /)"
@@ -36,7 +40,7 @@ mount -o subvolid=5 "UUID=$FS_UUID" "$TOPDIR"
 
 FSTAB_BACKED_UP=0
 for i in "${!HOME_SUBVOL_NAMES[@]}"; do
-  name="${HOME_SUBVOL_NAMES[i]}"
+  name="$(home_subvol_path "$REAL_USER" "${HOME_SUBVOL_NAMES[i]}")"
   target="$REAL_HOME/${HOME_SUBVOL_PATHS[i]}"
 
   src="$(findmnt --mountpoint "$target" -no SOURCE 2>/dev/null || true)"
@@ -62,10 +66,11 @@ for i in "${!HOME_SUBVOL_NAMES[@]}"; do
     fi
 
     if btrfs subvolume show "$TOPDIR/$name" &>/dev/null; then
-      info "Subvolume $name già presente a livello top"
+      info "Subvolume $name già presente sotto il livello top"
     else
-      [ ! -e "$TOPDIR/$name" ] || { warn "$name esiste a livello top ma non è un subvolume: saltato."; continue; }
-      info "Creo il subvolume $name a livello top"
+      [ ! -e "$TOPDIR/$name" ] || { warn "$name esiste sotto il livello top ma non è un subvolume: saltato."; continue; }
+      info "Creo il subvolume $name sotto il livello top"
+      mkdir -p "$(dirname "$TOPDIR/$name")"
       btrfs subvolume create "$TOPDIR/$name"
     fi
 
@@ -92,14 +97,16 @@ for i in "${!HOME_SUBVOL_NAMES[@]}"; do
   fi
 
   chown "$REAL_USER:$REAL_USER" "$target"
-  if [ -z "$(ls -A "$target")" ]; then
-    chattr +C "$target" || warn "chattr +C fallito su $target"
-  elif ! lsattr -d "$target" | awk '{print $1}' | grep -q C; then
-    warn "$target non è vuoto e non ha nodatacow: chattr +C vale solo per i file nuovi."
+  if [ "${HOME_SUBVOL_NOCOW[i]}" -eq 1 ]; then
+    if [ -z "$(ls -A "$target")" ]; then
+      chattr +C "$target" || warn "chattr +C fallito su $target"
+    elif ! lsattr -d "$target" | awk '{print $1}' | grep -q C; then
+      warn "$target non è vuoto e non ha nodatacow: chattr +C vale solo per i file nuovi."
+    fi
   fi
   restorecon -R "$target"
 done
 
 umount "$TOPDIR"
 
-ok "Subvolumi dati giochi pronti: fuori dagli snapshot e da escludere dai backup per percorso (§15)."
+ok "Subvolumi della home pronti: fuori dagli snapshot e da escludere dai backup per percorso (§15)."
