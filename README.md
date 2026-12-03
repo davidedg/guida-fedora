@@ -262,9 +262,10 @@ Script: [`scripts/02a-live-prepare-installer.sh`](scripts/02a-live-prepare-insta
 
 Prima lo script, poi l'aggiornamento completo, che ne beneficia già. Il riavvio finale serve anche a §10: il driver NVIDIA va installato con in esecuzione l'ultimo kernel installato.
 
-Lo script fa tre cose:
+Lo script fa quattro cose:
 
 - **Download paralleli di DNF:** `max_parallel_downloads=10` (il default di dnf5 è 3), scritto in un file a parte, `/etc/dnf/libdnf5.conf.d/90-custom-settings.conf`, senza modificare `dnf.conf`. Gli altri ritocchi che si trovano spesso in giro restano ai valori predefiniti: `fastestmirror` sceglie il mirror misurando solo la latenza, e la metalink di Fedora li ordina già; `defaultyes` è una preferenza personale.
+- **Istanze inotify:** `fs.inotify.max_user_instances = 256` in `/etc/sysctl.d/90-fedora-guide.conf`. inotify è il meccanismo con cui un programma si fa avvisare quando cambiano file o cartelle: ogni programma apre una o più istanze, e il limite per utente è 128 (default del kernel, Fedora non lo cambia). VS Code con i suoi language server, Dolphin, Krusader, Baloo e Steam aperti insieme possono esaurirle: i programmi smettono di vedere le modifiche ai file o segnalano `too many open files`. Il numero di file seguiti (`max_user_watches`) è un altro limite, che il kernel scala già con la RAM. Verifica: `sysctl fs.inotify.max_user_instances`.
 - **Hostname statico:** plasma-setup chiede un hostname al primo avvio ma **non lo salva** (verificato su F45, novembre 2026). `/etc/hostname` resta vuoto e il nome in uso cambia nel corso dell'avvio: prima è `fedora`, il default di systemd, poi NetworkManager lo sostituisce con quello del DNS inverso (`from address lookup`). Nel test era `localhost-live.<dominio>`, perché il router ricordava il nome della sessione live. Non c'è quindi un nome affidabile da copiare: se l'hostname statico manca, lo script lo chiede. Per non farlo chiedere: `sudo NEW_HOSTNAME=<nome> bash scripts/03-first-boot.sh`. Verifica: `hostnamectl` deve mostrare lo stesso nome in *Static hostname* e *Transient hostname*.
 - **Residui della live:** rimuove `anaconda-live`, che serve solo a lanciare l'installer dalla sessione live e resta installato dopo l'installazione (con la sua unica dipendenza, `python3-dbus-next`).
 
@@ -273,6 +274,21 @@ sudo bash scripts/03-first-boot.sh && sudo dnf update -y && sudo reboot
 ```
 
 Script: [`scripts/03-first-boot.sh`](scripts/03-first-boot.sh)
+
+### 3.1 SysRq (opzionale)
+
+I tasti **Alt+SysRq** (SysRq = Stamp) più una lettera mandano comandi direttamente al kernel e funzionano anche quando il desktop è bloccato, per esempio da un gioco o dal driver grafico. Fedora abilita solo il sync (`kernel.sysrq = 16`); il valore `244` abilita la sequenza completa per un riavvio pulito:
+
+```bash
+echo 'kernel.sysrq = 244' | sudo tee /etc/sysctl.d/91-sysrq.conf
+sudo sysctl -p /etc/sysctl.d/91-sysrq.conf
+```
+
+Il valore è una somma di bit, uno per gruppo di tasti: 4 tastiera (R), 16 sync (S), 32 sola lettura (U), 64 segnali ai processi (E, I, F), 128 riavvio e spegnimento (B, O). Restano esclusi 2 (livello dei messaggi), 8 (informazioni di debug e crash voluto del kernel, C) e 256 (priorità dei processi real-time). `1` abiliterebbe tutto.
+
+Con il sistema bloccato, tenendo premuti Alt+SysRq, premere a un paio di secondi di distanza **R E I S U B**: riprende la tastiera dal server grafico, chiede a tutti i processi di chiudersi, poi li termina, scrive i dati sui dischi, rimonta i filesystem in sola lettura, riavvia. Prima di arrivare al riavvio si può provare **Alt+SysRq+F**: chiama l'OOM killer, che termina il processo che occupa più memoria, e spesso sblocca il sistema senza riavviare.
+
+Prova senza rischi, con un terminale aperto su `sudo journalctl -kf`: Alt+SysRq+S deve stampare `Emergency Sync complete`, Alt+SysRq+W (escluso da 244) `This sysrq operation is disabled`. Su una VM la combinazione può essere intercettata dal sistema ospite.
 
 ---
 
@@ -1165,6 +1181,7 @@ Script: [`scripts/99-verify.sh`](scripts/99-verify.sh)
 - Firme RPM obbligatorie da Fedora 45: [Changes/Enforcing signature checking by default](https://fedoraproject.org/wiki/Changes/Enforcing_signature_checking_by_default)
 - Kernel gaming: [CachyOS/copr-linux-cachyos](https://github.com/CachyOS/copr-linux-cachyos), [firma MOK del kernel CachyOS su Fedora (gist)](https://gist.github.com/mikaeldui/bf3cd9b6932ff3a2d49b924def778ebb)
 - YubiKey U2F: [video guida](https://www.youtube.com/watch?v=6VSxwr09Rf0)
+| inotify | `sysctl fs.inotify.max_user_instances` | `256` (§3) |
 - Tastiera: [ckb-next](https://github.com/ckb-next/ckb-next), fork [ckb-next-ddg](https://github.com/davidedg/ckb-next-ddg), [COPR davidedg/ckb-next-ddg](https://copr.fedorainfracloud.org/coprs/davidedg/ckb-next-ddg/)
 - Sensori Corsair: [OpenLinkHub](https://github.com/jurkovic-nikola/OpenLinkHub)
 - Mouse/webcam: [OpenLogi](https://github.com/AprilNEA/OpenLogi)

@@ -153,6 +153,11 @@ fi
 selinux="$(getenforce 2>/dev/null)"
 [ "$selinux" = Enforcing ] && ok "SELinux Enforcing" || fail "SELinux: ${selinux:-non disponibile} (atteso Enforcing)"
 
+section "Sistema (§3)"
+inst="$(cat /proc/sys/fs/inotify/max_user_instances 2>/dev/null || echo 0)"
+[ "$inst" -ge 256 ] && ok "Istanze inotify per utente: $inst" \
+  || fail "Istanze inotify per utente: $inst (attese almeno 256, sudo bash scripts/03-first-boot.sh)"
+
 section "Orologio (§1.1)"
 # Dual boot: Fedora e Windows leggono lo stesso orologio hardware, entrambi in UTC.
 case "$(timedatectl show -p LocalRTC --value 2>/dev/null)" in

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Sezione 3: primo avvio. Download paralleli di DNF, hostname statico e pulizia dei residui
-# della sessione live. L'aggiornamento completo del sistema resta un comando manuale nel
+# Sezione 3: primo avvio. Download paralleli di DNF, limite delle istanze inotify, hostname
+# statico e pulizia dei residui della sessione live. L'aggiornamento completo del sistema resta un comando manuale nel
 # README, da lanciare subito dopo.
 # Variabili: NEW_HOSTNAME (hostname statico da impostare se manca, senza chiederlo).
 set -euo pipefail
@@ -18,6 +18,18 @@ install -Dm644 /dev/stdin "$DNF_DROPIN" <<'EOF'
 max_parallel_downloads=10
 EOF
 ok "max_parallel_downloads=10"
+
+# Istanze inotify per utente: il default del kernel (128, Fedora non lo cambia) si esaurisce
+# con VS Code e i suoi language server, Dolphin/Krusader, Baloo, Steam. Ogni istanza ha comunque
+# il suo limite di watch (fs.inotify.max_user_watches, che il kernel scala con la RAM).
+SYSCTL_DROPIN=/etc/sysctl.d/90-fedora-guide.conf
+info "sysctl: istanze inotify ($SYSCTL_DROPIN)"
+install -Dm644 /dev/stdin "$SYSCTL_DROPIN" <<'EOF'
+# Generato da scripts/03-first-boot.sh (§3)
+fs.inotify.max_user_instances = 256
+EOF
+/usr/lib/systemd/systemd-sysctl "$SYSCTL_DROPIN"   # applica subito, senza procps
+ok "fs.inotify.max_user_instances=256"
 
 # plasma-setup chiede un hostname ma non lo salva (verificato su F45, novembre 2026):
 # /etc/hostname resta vuoto e il nome in uso è il default di systemd ("fedora") finché
