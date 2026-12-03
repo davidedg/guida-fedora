@@ -391,7 +391,7 @@ Cosa resta fuori senza RPM Fusion (verificato su F45, novembre 2026):
 | `lpf-mscore-fonts` (font Microsoft) | Costruiti in locale dallo script di §16.0.2 |
 | `megasync` | Repo ufficiale MEGA (§15.3) |
 | `v4l2loopback` (camera virtuale di OBS) | Nessuna: non è né in Fedora né in negativo17 |
-| Emulatori (PCSX2, PPSSPP…), Kodi, Discord, Telegram | Flathub (§16.0.1) |
+| Emulatori (PCSX2, PPSSPP…), Kodi, Telegram | Flathub (§16.0.1); Discord: §16.6 |
 | `vlc-plugins-freeworld`, `obs-studio-freeworld`, `audacity-freeworld` | Non servono: VLC, OBS e Audacity di Fedora usano l'ffmpeg di negativo17 (`libavcodec.so.63`), quindi hanno tutti i codec |
 
 > **Mai abilitare RPM Fusion**, né i repo `rpmfusion-nonfree-*` di Fedora (Plasma Welcome, Discover, `fedora-third-party enable`).
@@ -889,6 +889,9 @@ for s in scripts/16-apps--*.sh; do sudo bash "$s"; done
 | 16.3 | Ferdium (Discord/WhatsApp/Telegram) | Flatpak | [`16-apps--ferdium.sh`](scripts/16-apps--ferdium.sh) |
 | 16.4 | TeamSpeak | Archivio autonomo da teamspeak.com | nessuno: istruzioni sotto |
 | 16.5 | Code Caged (VS Code in sandbox) | Flatpak dal remote del progetto | [`16-apps--codecaged.sh`](scripts/16-apps--codecaged.sh) |
+| 16.6 | Discord | Flatpak | [`16-apps--discord.sh`](scripts/16-apps--discord.sh) |
+| 16.7 | Flatseal (permessi dei Flatpak) | Flatpak | [`16-apps--flatseal.sh`](scripts/16-apps--flatseal.sh) |
+| 16.8 | Warehouse (gestione dei Flatpak) | Flatpak | [`16-apps--warehouse.sh`](scripts/16-apps--warehouse.sh) |
 
 Yakuake, Kate e KeePassXC sono nel software di base (§5).
 
@@ -902,7 +905,7 @@ sudo bash scripts/16-apps--0-1-flathub.sh
 
 Le app Flatpak di questa guida arrivano da [Flathub](https://flathub.org). Fedora preinstalla il remote `flathub`, ma **spento** (pacchetto `fedora-flathub-remote`), e `fedora-third-party disable` della §6 lo lascia così. Per questo il classico `flatpak remote-add --if-not-exists flathub …` da solo non basta: trova il remote già presente, non lo riaccende, e l'installazione fallisce con `Can't fetch summary from disabled remote 'flathub'`. Lo script aggiunge il remote se manca e lo abilita (`flatpak remote-modify --enable flathub`).
 
-Gli script che installano Flatpak (§16.1, §16.3, §16.5, §50.2–§50.5) fanno comunque lo stesso controllo da soli, quindi funzionano anche lanciati singolarmente. Rilanciare lo script della §6 non spegne di nuovo Flathub.
+Gli script che installano Flatpak (§16.1, §16.3, §16.5–§16.8, §50.2–§50.5) fanno comunque lo stesso controllo da soli, quindi funzionano anche lanciati singolarmente. Rilanciare lo script della §6 non spegne di nuovo Flathub.
 
 #### 16.0.2 Font
 
@@ -970,6 +973,40 @@ Cose da sapere:
 - I token (es. accesso a GitHub) sono salvati nella cartella dati dell'app (`--password-store=basic`), non in KWallet.
 - Il terminale integrato è una shell **dentro** la sandbox, non quella dell'host; con Remote-SSH i terminali si aprono sull'host remoto come al solito.
 - I file fuori dalla sandbox si aprono uno alla volta dal selettore file (portale documenti).
+
+### 16.6 Discord
+
+```bash
+sudo bash scripts/16-apps--discord.sh
+```
+
+Client ufficiale di Discord in Flatpak da Flathub (`com.discordapp.Discord`). Affianca Ferdium (§16.3), che mostra la versione web: il client serve per chiamate vocali e condivisione dello schermo. RPM Fusion avrebbe il pacchetto nativo `discord`, ma qui RPM Fusion non si usa (§6).
+
+**Rich Presence.** Nella sandbox Discord non vede i processi del sistema: il rilevamento automatico dei giochi in corso (*Game Activity*) non funziona, e non c'è rimedio. Funziona invece la Rich Presence, in cui è il gioco o il programma a dire a Discord cosa sta facendo, attraverso il socket `discord-ipc-0`. Il Flatpak lo crea in `$XDG_RUNTIME_DIR/app/com.discordapp.Discord/`, mentre i programmi nativi lo cercano direttamente in `$XDG_RUNTIME_DIR` (`/run/user/<uid>`): serve un collegamento, che systemd-tmpfiles ricrea a ogni login ([istruzioni del pacchetto Flathub](https://github.com/flathub/com.discordapp.Discord/wiki/Rich-Precense-(discord-rpc))). Da utente normale, senza `sudo`:
+
+```bash
+mkdir -p ~/.config/user-tmpfiles.d
+echo 'L %t/discord-ipc-0 - - - - app/com.discordapp.Discord/discord-ipc-0' > ~/.config/user-tmpfiles.d/discord-rpc.conf
+systemctl --user enable --now systemd-tmpfiles-setup.service
+```
+
+`%t` è `$XDG_RUNTIME_DIR`. Verifica, con Discord aperto: `ls -lL $XDG_RUNTIME_DIR/discord-ipc-0` deve mostrare un socket (`s` in testa ai permessi). Le altre app Flatpak non vedono il collegamento: devono prevederlo i loro manutentori.
+
+### 16.7 Flatseal
+
+```bash
+sudo bash scripts/16-apps--flatseal.sh
+```
+
+Flatpak da Flathub (`com.github.tchx84.Flatseal`): mostra e modifica i permessi della sandbox di ogni app Flatpak.
+
+### 16.8 Warehouse
+
+```bash
+sudo bash scripts/16-apps--warehouse.sh
+```
+
+Flatpak da Flathub (`io.github.flattool.Warehouse`): gestisce le app Flatpak installate, con il ritorno a una versione precedente, i dati delle app e quelli lasciati dalle app disinstallate.
 
 Script: [`scripts/16-apps--*.sh`](scripts/) (uno per programma, vedi tabella)
 
@@ -1144,6 +1181,7 @@ La tabella elenca i comandi per ripetere a mano ogni controllo:
 | Chiave MOK | `mokutil --test-key /var/lib/dkms/mok.pub` | `is already enrolled` (se manca dopo un aggiornamento del BIOS: §7.1) |
 | Chiavi Microsoft 2023 | `mokutil --kek`, `mokutil --db` | `Microsoft Corporation KEK 2K CA 2023` e `Microsoft UEFI CA 2023`; se mancano è solo una nota (§7.2) |
 | SELinux | `getenforce`, `getsebool domain_kernel_load_modules` | `Enforcing`, `on` (§11) |
+| inotify | `sysctl fs.inotify.max_user_instances` | `256` (§3) |
 | Orologio | `timedatectl` | `RTC in local TZ: no`: orologio hardware in UTC, come Windows (§1.1) |
 | Formati regionali | `localectl status` | `LANG` inglese, `LC_TIME` = `en_GB.UTF-8`, `LC_MONETARY`, `LC_PAPER`, ecc. = `it_IT.UTF-8` (§4) |
 | Repository | `fedora-third-party query`, `rpm -q rpmfusion-free-release` | repo di terze parti disattivati, RPM Fusion assente, `excludepkgs` su `fedora-multimedia` (§6) |
@@ -1182,7 +1220,6 @@ Script: [`scripts/99-verify.sh`](scripts/99-verify.sh)
 - Firme RPM obbligatorie da Fedora 45: [Changes/Enforcing signature checking by default](https://fedoraproject.org/wiki/Changes/Enforcing_signature_checking_by_default)
 - Kernel gaming: [CachyOS/copr-linux-cachyos](https://github.com/CachyOS/copr-linux-cachyos), [firma MOK del kernel CachyOS su Fedora (gist)](https://gist.github.com/mikaeldui/bf3cd9b6932ff3a2d49b924def778ebb)
 - YubiKey U2F: [video guida](https://www.youtube.com/watch?v=6VSxwr09Rf0)
-| inotify | `sysctl fs.inotify.max_user_instances` | `256` (§3) |
 - Tastiera: [ckb-next](https://github.com/ckb-next/ckb-next), fork [ckb-next-ddg](https://github.com/davidedg/ckb-next-ddg), [COPR davidedg/ckb-next-ddg](https://copr.fedorainfracloud.org/coprs/davidedg/ckb-next-ddg/)
 - Sensori Corsair: [OpenLinkHub](https://github.com/jurkovic-nikola/OpenLinkHub)
 - Mouse/webcam: [OpenLogi](https://github.com/AprilNEA/OpenLogi)
