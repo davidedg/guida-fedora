@@ -342,6 +342,7 @@ sudo bash scripts/05-base-software.sh
 |---|---|---|
 | Midnight Commander | `mc` | File manager da terminale |
 | htop | `htop` | Monitor dei processi |
+| btop | `btop` | Monitor delle risorse più completo: CPU, memoria, dischi, rete, processi |
 | Yakuake | `yakuake` | Terminale a discesa (F12) |
 | Kate | `kate` | Editor di testo avanzato |
 | KeePassXC | `keepassxc` | Gestore di password |

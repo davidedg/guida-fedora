@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Sezione 5: software di base. Strumenti da terminale, Yakuake, KeePassXC, Krusader con i
-# programmi che i suoi plugin richiamano, e il browser. Il browser arriva dal repository
-# ufficiale del vendor ("browser-origin"), non da Flatpak, per DRM/estensioni/accelerazione
-# GPU senza limiti di sandboxing.
+# Sezione 5: software di base. Strumenti da terminale (mc, htop, btop), Yakuake, KeePassXC,
+# Krusader con i programmi che i suoi plugin richiamano, e il browser. Il browser arriva dal
+# repository ufficiale del vendor ("browser-origin"), non da Flatpak, per DRM/estensioni/
+# accelerazione GPU senza limiti di sandboxing.
 # Variabili: BROWSER = brave (default) | chrome | none (resta solo Firefox).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")"
@@ -12,8 +12,8 @@ require_root
 # Browser da installare: brave | chrome | none (Firefox nativo c'è già)
 BROWSER="${BROWSER:-brave}"
 
-info "Strumenti di base: mc, htop, Yakuake, Kate, KeePassXC"
-dnf install -y mc htop yakuake kate keepassxc
+info "Strumenti di base: mc, htop, btop, Yakuake, Kate, KeePassXC"
+dnf install -y mc htop btop yakuake kate keepassxc
 
 # Krusader richiama programmi esterni: kompare (confronto file), krename (rinomina multipla),
 # plocate (ricerca con locate), e per gli archivi arj, dpkg (.deb), lhasa (.lha/.lzh),
