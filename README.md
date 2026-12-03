@@ -1243,7 +1243,7 @@ La tabella elenca i comandi per ripetere a mano ogni controllo:
 | Firma kernel CachyOS | `sudo sbverify --cert /var/lib/dkms/mok.pem /boot/vmlinuz-<versione-cachyos>` | `Signature verification OK` per ogni kernel CachyOS (§11) |
 | Gaming | `rpm -q gamemode`, `ls -l /dev/ntsync` | GameMode installato (si attiva solo con un gioco in corso); `/dev/ntsync` presente e apribile dall'utente (§50) |
 | Virtualizzazione | `virt-host-validate qemu` | nessun `FAIL` (§14) |
-| Servizi falliti | `systemctl --failed`, `systemctl --user --failed` | vuoto (le unità utente fallite sono solo note) |
+| Servizi falliti | `systemctl --failed`, `systemctl --user --failed` | vuoto (le unità utente fallite sono solo note, come le `drkonqi-coredump-processor@…` lasciate da un crash al logout: il crash si vede con `coredumpctl list`) |
 | Configurazioni | `sudo find /etc -name '*.rpmnew' -o -name '*.rpmsave'` | idealmente vuoto: altrimenti confronta e unisci a mano |
 | Riavvio | `dnf needs-restarting` | nessun riavvio richiesto |
 

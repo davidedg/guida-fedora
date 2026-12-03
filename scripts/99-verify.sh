@@ -373,7 +373,16 @@ failed="$(systemctl --failed --no-legend --plain 2>/dev/null | awk '{print $1}')
 if [ -z "$failed" ]; then
   ok "Nessuna unità di sistema fallita"
 else
-  while read -r u; do fail "Unità di sistema fallita: $u (systemctl status $u)"; done <<<"$failed"
+  # drkonqi-coredump-processor@ (una per core dump) fallisce quando il crash avviene al logout,
+  # perché la sessione a cui passarlo non c'è più: è la traccia di un crash già avvenuto (il
+  # programma è in coredumpctl), non un servizio rotto. Si azzera con systemctl reset-failed.
+  while read -r u; do
+    if [[ "$u" == drkonqi-coredump-processor@* ]]; then
+      note "Crash già avvenuto (DrKonqi non l'ha passato alla sessione): $u (coredumpctl list; sudo systemctl reset-failed $u)"
+    else
+      fail "Unità di sistema fallita: $u (systemctl status $u)"
+    fi
+  done <<<"$failed"
 fi
 # Le unità utente: le app in autostart di Plasma girano come unità, e una che esce con errore
 # risulta fallita. Da guardare, non un guasto del sistema.
