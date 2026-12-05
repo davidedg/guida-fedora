@@ -353,11 +353,11 @@ sudo bash scripts/05-base-software.sh
 | Kate | `kate` | Editor di testo avanzato |
 | KeePassXC | `keepassxc` | Gestore di password |
 | Krusader | `krusader`, più `kompare`, `krename`, `plocate`, `arj`, `dpkg`, `lhasa`, `xz-lzma-compat`, `unrar` | File manager a due pannelli. I pacchetti aggiuntivi sono i programmi esterni che richiama: confronto file (Kompare), rinomina multipla (KRename), ricerca con `locate`, archivi `.arj`, `.deb`, `.lha`, `.lzma` e l'estrazione dei `.rar`. `rar` (creazione, proprietario) e `unace` non sono in Fedora e restano disabilitati. Verifica in *Settings → Configure Krusader → Dependencies* |
-| Browser | Brave (default) o Chrome | Dal repo ufficiale del vendor, vedi sotto |
+| Browser | Brave Origin (default), Brave o Chrome | Dal repo ufficiale del vendor, vedi sotto |
 
 `plocate` aggiorna il suo indice una volta al giorno (`plocate-updatedb.timer`, già attivo): per usarlo subito, `sudo updatedb`.
 
-**Browser.** "Browser-origin": si installa dal repository ufficiale del vendor invece che da Flatpak, per DRM (Widevine), estensioni e accelerazione GPU senza i limiti del sandboxing. Firefox è già nativo (rpm) su Fedora. Lo script aggiunge Brave dal suo repo ufficiale. Per cambiare: `sudo BROWSER=chrome bash scripts/05-base-software.sh` (valori: `brave`, `chrome`, `none`).
+**Browser.** Si installa dal repository ufficiale del vendor invece che da Flatpak, per DRM (Widevine), estensioni e accelerazione GPU senza i limiti del sandboxing. Firefox è già nativo (rpm) su Fedora. Lo script aggiunge il repo ufficiale Brave e installa [Brave Origin](https://brave.com/origin/linux/). Per cambiare: `sudo BROWSER=brave bash scripts/05-base-software.sh` (valori: `braveorigin`, `brave`, `chrome`, `none`).
 
 Il repo `google-chrome` è uno dei repo di terze parti di Fedora che §6 disattiva: lo script di §6 lo lascia attivo se Chrome è installato.
 
