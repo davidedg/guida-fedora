@@ -10,3 +10,10 @@ u2f_keys
 
 # Appunti di lavoro locali (analisi, prove), non parte della guida
 notes/
+
+# Bytecode Python
+__pycache__/
+*.pyc
+
+# Chiavi di cifratura esportate (es. migrazione Brave §5.1): mai nel repo
+*.hex

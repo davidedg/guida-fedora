@@ -4,3 +4,6 @@
 [submodule "vendor/sysguides-snapper-fedora"]
 	path = vendor/sysguides-snapper-fedora
 	url = https://github.com/SysGuides/sysguides-snapper-fedora
+[submodule "vendor/brave-win2linux"]
+	path = vendor/brave-win2linux
+	url = https://github.com/davidedg/brave-win2linux.git

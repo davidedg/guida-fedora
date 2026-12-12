@@ -39,6 +39,7 @@ Guida personale di riferimento per un'unica macchina usata sia per **gaming** ch
 - [3. Primo Avvio: DNF, Hostname e Aggiornamento](#3-primo-avvio-dnf-hostname-e-aggiornamento)
 - [4. Impostazioni Internazionali](#4-impostazioni-internazionali)
 - [5. Software di Base](#5-software-di-base)
+  - [5.1 Migrazione del profilo Brave da Windows](#51-migrazione-del-profilo-brave-da-windows)
 - [6. Repository e Codec Multimediali (negativo17)](#6-repository-e-codec-multimediali-negativo17)
 - [7. Secure Boot: Chiave MOK](#7-secure-boot-chiave-mok)
 - [8. Sicurezza: YubiKey, Firewall](#8-sicurezza-yubikey-firewall)
@@ -78,6 +79,8 @@ powercfg /h off
 - **Ibernazione e Avvio rapido spenti.** Con l'Avvio rapido (attivo di default) "Arresta il sistema" non spegne davvero Windows: ne iberna il kernel su disco, e lo stesso succede con l'ibernazione. Se nel frattempo si avvia Fedora, al ritorno Windows riprende uno stato non più coerente (orologio, periferiche USB), e i suoi dischi NTFS restano segnati come in uso. Su un desktop non servono: la sospensione in RAM resta disponibile.
 
 **Avviare Windows dopo l'installazione.** Fedora è la prima voce nell'ordine di avvio, e il suo menu di GRUB è nascosto e non elenca Windows. Windows si avvia dal menu di avvio del firmware (sulle schede Gigabyte di solito **F12** all'accensione) scegliendo *Windows Boot Manager*, oppure cambiando l'ordine di avvio nel BIOS. Non serve integrarlo in GRUB.
+
+> **Se migri il profilo Brave da Windows (§5.1):** esporta le chiavi di cifratura di Brave *mentre sei ancora su Windows*, con [`windows/brave-export-key.ps1`](vendor/brave-win2linux/windows/brave-export-key.ps1) (vedi [windows/README.md](vendor/brave-win2linux/windows/README.md)). Cookie e password sono protetti dall'App-Bound Encryption, decifrabile solo dal servizio di Brave su quella installazione Windows. Salva i file `.hex` prodotti dove Fedora potrà leggerli (anche sulla partizione Windows stessa). In dual boot puoi anche saltare questo passo e far ricavare la chiave più tardi, offline, dalla partizione Windows montata (serve la password di login di Windows): vedi §5.1.
 
 ### 1.2 Schema partizioni
 
@@ -362,6 +365,105 @@ sudo bash scripts/05-base-software.sh
 Il repo `google-chrome` è uno dei repo di terze parti di Fedora che §6 disattiva: lo script di §6 lo lascia attivo se Chrome è installato.
 
 Script: [`scripts/05-base-software.sh`](scripts/05-base-software.sh)
+
+### 5.1 Migrazione del profilo Brave da Windows
+
+Opzionale, solo se vieni da Brave su Windows e vuoi ritrovare lo stesso browser: porta su
+Brave Origin l'intero profilo — segnalibri, cronologia, estensioni, impostazioni, Local
+Storage e, ricifrandoli, **cookie, sessioni, password e dati dei moduli**. Così resti loggato
+ai siti senza rifare gli accessi e ritrovi le finestre e le schede che avevi aperte (Brave
+riprende la sessione: «Continua da dove avevi interrotto» è il suo comportamento predefinito).
+
+Il nodo sono i segreti cifrati. Dalla v20 Brave su Windows usa l'**App-Bound Encryption**
+(`v20`, AES-256-GCM; i dati più vecchi usano DPAPI, `v10`), con una chiave che solo il servizio
+di elevazione di Brave, su quella installazione Windows, sa decifrare. Su Linux Brave Origin usa
+un altro schema (`v11`, AES-128-CBC con una chiave nel portachiavi KWallet). La migrazione
+quindi copia il profilo, decifra i segreti con la chiave di Windows e li ricifra nel formato di
+Brave Origin. La chiave di Windows la ottieni in due modi: esportandola **su Windows** finché il
+PC è in uso, oppure ricavandola **offline** dalla partizione Windows montata (dual boot), senza
+avviare Windows.
+
+**Prima di migrare:**
+
+1. **Avvia Brave Origin una volta**, clicca *«Proceed with Origin for free on Linux»* e chiudilo:
+   crea il profilo di destinazione e la voce `Brave Safe Storage` nel portachiavi. Poi **chiudilo
+   del tutto** (resta chiuso per tutta la migrazione).
+2. **La chiave di cifratura di Windows**, in uno di due modi. *(a)* La esporti **su Windows** con
+   [`windows/brave-export-key.ps1`](vendor/brave-win2linux/windows/brave-export-key.ps1) (vedi [windows/README.md](vendor/brave-win2linux/windows/README.md)
+   e la nota in [§1](#1-pianificazione-pre-installazione)): ottieni `brave_appbound_key.hex` e, se
+   presente, `brave_dpapi_key.hex`; falla finché il PC Windows è ancora in uso e salva i `.hex` dove
+   Fedora li legge (in `~` o su una chiavetta, **mai** scrivendoli sulla partizione Windows da Linux).
+   Oppure *(b)* la fai **ricavare offline** allo strumento, dalla partizione Windows montata, senza
+   avviare Windows né esportare nulla (chiede la tua password di login Windows, vedi sotto).
+3. In dual boot, **monta la partizione Windows** (anche in sola lettura va bene: lo strumento non vi
+   scrive mai): la procedura vi cerca il profilo Brave di Windows, di solito in
+   `…/Users/<nome>/AppData/Local/BraveSoftware/Brave-Browser/User Data`.
+
+**Procedura guidata (consigliata).** Nella sessione Plasma, da terminale e **come utente normale,
+senza `sudo`** (allo strumento serve il tuo portachiavi KWallet via D-Bus — è l'**unica eccezione**
+alla regola «script con `sudo bash`» della guida):
+
+```bash
+sudo dnf install python3-cryptography python3-dbus kdialog
+python3 scripts/05-base-software--brave-migrate.py
+```
+
+> Il migratore è un progetto a sé, incluso nella guida come **submodule** in
+> `vendor/brave-win2linux/`. Se hai clonato la guida senza `--recurse-submodules`,
+> inizializzalo prima con `git submodule update --init vendor/brave-win2linux`.
+
+Senza variabili d'ambiente e in sessione grafica parte la procedura **guidata** (finestre
+`kdialog`): elenca i profili Brave trovati sulle partizioni Windows montate (o indichi a mano una
+copia locale) e, per ognuno, ti fa scegliere la destinazione in Brave Origin — un profilo esistente
+(col miglior abbinamento già selezionato) o un **nuovo profilo** da creare apposta, con un nome che
+ti propone (quello del profilo Windows) e che puoi cambiare (il nome mostrato è libero, senza limiti
+di lunghezza). Poi mostra un'anteprima di cosa viene migrato e di cosa finisce nel backup, e infine
+chiede la chiave. Qui scegli tra i due modi del passo 2: **il file `.hex` esportato su Windows**,
+oppure **ricavare la chiave dal disco** (chiede la password di login Windows, usata solo in memoria
+per sbloccare le chiavi sul disco montato, mai salvata). Puoi migrare più profili uno dopo l'altro.
+
+La via «dal disco» (offline) richiede due pacchetti in più — senza, resta disponibile quella col
+file `.hex`:
+
+```bash
+sudo dnf install python3-impacket python3-pycryptodomex
+```
+
+In alternativa puoi tenerli in un venv dedicato invece che nel sistema (`python3 -m venv
+--system-site-packages ~/.venv-bravemig`, poi `~/.venv-bravemig/bin/pip install impacket
+pycryptodomex`), così impacket non entra nel sistema base; lo strumento gira identico lanciandolo
+col `python` del venv.
+
+**Senza grafica, o per automatizzare.** Con `BRAVE_SRC` impostata — o fuori da una sessione grafica
+— lo strumento resta a riga di comando (percorso A, chiave da file):
+
+```bash
+BRAVE_SRC="/run/media/<utente>/<disco>/Users/<nome>/AppData/Local/BraveSoftware/Brave-Browser/User Data" \
+BRAVE_KEY="$HOME/brave_appbound_key.hex" \
+BRAVE_DPAPI_KEY="$HOME/brave_dpapi_key.hex" \
+python3 scripts/05-base-software--brave-migrate.py
+```
+
+Variabili: `BRAVE_SRC` (la cartella `User Data` di Windows o direttamente il profilo), `BRAVE_KEY`
+(il file della chiave App-Bound, per i segreti v20, il caso normale), `BRAVE_DPAPI_KEY` (solo se
+restano segreti v10), `BRAVE_PROFILE` (default `Default`), `BRAVE_DEST` (default
+`~/.config/BraveSoftware/Brave-Origin`). Con `--list` stampa solo ciò che troverebbe — profili
+Windows, destinazioni e abbinamenti — senza migrare nulla.
+
+Lo strumento salta le cache, consolida il database dei cookie nel percorso che Brave Origin legge
+davvero e ricifra cookie, password e dati dei moduli. Se scegli un **profilo esistente** come
+destinazione, lo **sostituisce** con quello di Windows, spostando il precedente in un backup accanto
+(`Brave-Origin.bak-<data>`): la sostituzione è atomica (Brave non vede mai un profilo a metà) e
+l'originale resta recuperabile. Se invece **crei un nuovo profilo**, non sovrascrive nulla: copia il
+profilo in una cartella nuova e lo registra in `Local State` (di cui salva prima una copia,
+`Local State.bak-<data>`). La chiave di cifratura e il free-tier stanno fuori dal profilo e non si
+toccano.
+
+Al primo avvio dopo la migrazione controlla cookie/sessioni, password e segnalibri. Alcune
+impostazioni protette (motore di ricerca, pagina iniziale) e le passkey di Windows Hello
+potrebbero non trasferirsi, e i percorsi di download di Windows vanno reimpostati.
+
+Script: [`scripts/05-base-software--brave-migrate.py`](scripts/05-base-software--brave-migrate.py) (launcher sottile). Il migratore è un progetto a sé — [brave-win2linux](https://github.com/davidedg/brave-win2linux), incluso come submodule in [`vendor/brave-win2linux/`](vendor/brave-win2linux/); lato Windows in [`vendor/brave-win2linux/windows/`](vendor/brave-win2linux/windows/)
 
 ---
 
