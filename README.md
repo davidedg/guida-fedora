@@ -1180,6 +1180,7 @@ for s in scripts/50-gaming--*.sh; do sudo bash "$s"; done
 | 50.6 | Giocare: opzioni di lancio, Proton, HDR | Solo testo | — |
 | 50.7 | Ludusavi (backup dei salvataggi) | Flatpak | [`50-gaming--ludusavi.sh`](scripts/50-gaming--ludusavi.sh) |
 | 50.8 | Kernel OGC per Easy Anti-Cheat v2 | Immagini Universal Blue (firmate) | [`50-gaming--eac-ogc.sh`](scripts/50-gaming--eac-ogc.sh) |
+| 50.9 | Epic Games Launcher (nativo, anteprima) | AppImage di Epic con Gear Lever | [`50-gaming--epic.sh`](scripts/50-gaming--epic.sh) |
 
 I Flatpak arrivano da Flathub: ogni script lo attiva da solo se serve (§16.0.1). I dati dei launcher vanno in `~/Games`, che è già un subvolume dedicato (§1.4).
 
@@ -1318,6 +1319,20 @@ Per avviare OGC sceglilo nel menu di GRUB, oppure per il solo prossimo avvio: `s
 **Disinstallazione**, da un kernel non OGC: `sudo OGC_REMOVE=1 bash scripts/50-gaming--eac-ogc.sh`. Toglie kernel e modulo OGC, il blocco del driver e le impostazioni sopra; chiede se mettere in coda anche la rimozione della chiave *ublue kernel* (lasciala se sullo stesso PC c'è Bazzite).
 
 La MOK della guida resta registrata, e il kernel OGC (con `INTEGRITY_MACHINE_KEYRING`) la accetta per i moduli anche se nell'avvio OGC non ne carica nessuno firmato con essa. Se EAC accetti questa situazione si vede solo provando un gioco EAC v2 sul PC, con Secure Boot e TPM attivi: se rifiuta, la prova successiva è togliere temporaneamente la MOK della guida (`mokutil --delete`).
+
+### 50.9 Epic Games Launcher
+
+```bash
+sudo bash scripts/50-gaming--epic.sh
+```
+
+Il nuovo Epic Games Launcher gira **nativo su Linux**, in anteprima ([launcher.epicgames.com](https://launcher.epicgames.com/)): Epic lo distribuisce come `.deb` per Ubuntu e Debian e come **AppImage** per Fedora 43 o successive, niente RPM né Flatpak. Serve per Fortnite e gli altri giochi con Easy Anti-Cheat v2; per il resto della libreria Epic resta Heroic (§50.2).
+
+Lo script va lanciato con `sudo` dal tuo terminale, dopo Gear Lever (§16.9). Scarica l'AppImage dall'URL di Epic, solo in HTTPS e solo dai domini `epicgames.com` (Epic non pubblica firme né checksum: lo script ne stampa lo SHA-256), controlla che sia davvero un AppImage e lo integra con Gear Lever: il file va in `~/AppImages` (§1.4), la voce *Epic Games Launcher* nel menu Giochi, con il protocollo `com.epicgames.launcher://` che serve per tornare al launcher dopo il login nel browser. Come sorgente degli aggiornamenti imposta in Gear Lever l'URL di download di Epic: si aggiorna da Gear Lever, su richiesta. Rilanciato, se è già integrato non fa nulla. Il runtime dell'AppImage è statico: `fuse-libs` (§16.9) non gli serve.
+
+Per giocare con EAC v2 avvia il kernel OGC (§50.8), con Secure Boot e TPM attivi. Al primo avvio di un gioco protetto Epic chiede di installare il proprio servizio anti-cheat di sistema: accetta lì, non usare installatori trovati altrove e non avviare il launcher come root. EAC v2 su Linux è in beta. Epic avvisa anche che molti giochi sono solo per Windows e richiedono uno strato di compatibilità, senza dire quale: va verificato al primo avvio.
+
+**Disinstallazione:** `sudo EPIC_REMOVE=1 bash scripts/50-gaming--epic.sh` toglie la voce dal menu e cancella l'AppImage; dati e giochi installati restano nella home.
 
 Script: [`scripts/50-gaming--*.sh`](scripts/) (uno per programma, vedi tabella; §50.6 non ha script)
 
