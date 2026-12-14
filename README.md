@@ -1179,6 +1179,7 @@ for s in scripts/50-gaming--*.sh; do sudo bash "$s"; done
 | 50.5 | ProtonPlus | Flatpak | [`50-gaming--protonplus.sh`](scripts/50-gaming--protonplus.sh) |
 | 50.6 | Giocare: opzioni di lancio, Proton, HDR | Solo testo | — |
 | 50.7 | Ludusavi (backup dei salvataggi) | Flatpak | [`50-gaming--ludusavi.sh`](scripts/50-gaming--ludusavi.sh) |
+| 50.8 | Kernel OGC per Easy Anti-Cheat v2 | Immagini Universal Blue (firmate) | [`50-gaming--eac-ogc.sh`](scripts/50-gaming--eac-ogc.sh) |
 
 I Flatpak arrivano da Flathub: ogni script lo attiva da solo se serve (§16.0.1). I dati dei launcher vanno in `~/Games`, che è già un subvolume dedicato (§1.4).
 
@@ -1293,6 +1294,30 @@ Copia i salvataggi dei giochi in una cartella di backup, riconoscendoli dal data
 - Serve anche a ripristinare i salvataggi dopo una reinstallazione o su un altro PC.
 
 Il backup si lancia a mano dall'interfaccia, oppure da terminale con `flatpak run com.github.mtkennerly.ludusavi backup --force`, anche da un timer systemd dell'utente se lo vuoi periodico.
+
+### 50.8 Kernel OGC per Easy Anti-Cheat v2
+
+```bash
+sudo bash scripts/50-gaming--eac-ogc.sh
+```
+
+Easy Anti-Cheat Linux v2 accetta solo un avvio con Secure Boot, TPM 2.0 e measured boot, kernel e moduli firmati da chiavi note (Fedora, Universal Blue, Canonical, …) e alcuni argomenti del kernel ([requisiti](https://www.easy.ac/support/articles#linux-setup)). Il kernel CachyOS (§11) e il modulo NVIDIA di DKMS (§10) sono firmati con la MOK della guida, che EAC non conosce. Lo script installa, **accanto** a CachyOS, il kernel **OGC** (Open Gaming Collective, lo stesso di Bazzite) con il suo modulo NVIDIA, entrambi firmati da Universal Blue con la chiave *ublue kernel*: è una voce di avvio da scegliere in GRUB solo per i giochi con EAC. CachyOS resta il kernel predefinito. A differenza del kernel EAC di Nobara, OGC ha SELinux: nessun relabel al ritorno su CachyOS.
+
+Cosa fa:
+
+- **Provenienza.** Scarica l'immagine `ghcr.io/ublue-os/akmods-nvidia-open:ogc-45-…` (senza driver NVIDIA, `akmods:ogc-45-…`) e la accetta solo se la firma sigstore è valida per la chiave pubblica di Universal Blue (verificata da `skopeo`, nessun altro strumento); chiave e certificato *ublue kernel* vengono dal repo [ublue-os/akmods](https://github.com/ublue-os/akmods) e devono coincidere con gli SHA-256 fissati nello script. Prima di installare controlla che `vmlinuz` e `nvidia.ko` siano firmati con *ublue kernel*. Gli RPM non hanno una firma GPG propria: la garanzia è la firma dell'immagine.
+- **Avvio.** Aggiunge alla sola voce OGC `iommu.passthrough=0 intel_iommu=on sysctl.kernel.kexec_load_disabled=1` (EAC controlla `intel_iommu` anche su AMD); `lockdown=integrity` c'è già (§11).
+- **Driver NVIDIA.** Il modulo OGC deve avere la stessa versione del driver di negativo17 (§10), altrimenti nell'avvio OGC la GPU non parte. Lo script blocca `nvidia-kmod-common` su quella versione (`dnf versionlock`): `dnf upgrade` non aggiorna più il driver da solo. Per aggiornarlo si rilancia lo script: se Universal Blue ha già pubblicato il modulo OGC per la versione nuova di negativo17, aggiorna driver e kernel insieme; se no, aspetta.
+- **DKMS.** Esclude i kernel OGC (`/etc/kernel/install.d/40-dkms.install` e un drop-in di `dkms.service`): non hanno header e il loro modulo è già pronto. Non installare `kernel-devel` di OGC: DKMS compilerebbe un secondo `nvidia.ko` firmato con la MOK della guida.
+- **mcelog.** Il kernel OGC crea `/dev/mcelog` (Fedora e CachyOS no), ma `mcelog` non funziona sui processori AMD Zen (famiglia 0x17 e successive): su quei processori un drop-in salta il servizio con i kernel OGC.
+- **Limite dei kernel.** Il pacchetto OGC si chiama `kernel` come quello Fedora e conta nello stesso limite: per dnf `7.3.8-300` è più recente di `7.3.8-ogc4.1`, quindi con il limite di default (3) l'OGC verrebbe rimosso dopo due aggiornamenti del kernel Fedora. Lo script porta `installonly_limit` a 5 (`/etc/dnf/libdnf5.conf.d/91-ogc-kernel.conf`). Rilancialo ogni tanto: installa l'ultima versione OGC e toglie le precedenti.
+- **Chiave MOK.** Mette in coda la registrazione di *ublue kernel* (`4E:5C:68:47:…:70:D1`, la stessa di Bazzite). Al riavvio successivo, nella schermata blu di MokManager: *Enroll MOK* → *Continue* → *Yes* → password `universalblue` → *Reboot*.
+
+Per avviare OGC sceglilo nel menu di GRUB, oppure per il solo prossimo avvio: `sudo grub2-reboot "$(cat /etc/machine-id)-<versione>"`, con il comando completo stampato dallo script. Una versione precisa si installa con `sudo OGC_TAG=ogc-45-<versione>.x86_64 bash scripts/50-gaming--eac-ogc.sh`.
+
+**Disinstallazione**, da un kernel non OGC: `sudo OGC_REMOVE=1 bash scripts/50-gaming--eac-ogc.sh`. Toglie kernel e modulo OGC, il blocco del driver e le impostazioni sopra; chiede se mettere in coda anche la rimozione della chiave *ublue kernel* (lasciala se sullo stesso PC c'è Bazzite).
+
+La MOK della guida resta registrata, e il kernel OGC (con `INTEGRITY_MACHINE_KEYRING`) la accetta per i moduli anche se nell'avvio OGC non ne carica nessuno firmato con essa. Se EAC accetti questa situazione si vede solo provando un gioco EAC v2 sul PC, con Secure Boot e TPM attivi: se rifiuta, la prova successiva è togliere temporaneamente la MOK della guida (`mokutil --delete`).
 
 Script: [`scripts/50-gaming--*.sh`](scripts/) (uno per programma, vedi tabella; §50.6 non ha script)
 
