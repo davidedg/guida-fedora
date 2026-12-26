@@ -709,6 +709,8 @@ Lo script controlla prima il repo (§6), la chiave MOK (§7) e che sia in esecuz
 
 Il resto lo fa `nvidia-kmod-common`, senza configurazione a mano: blacklist di `nouveau` e `nova-core` (anche sulla riga di comando del kernel), modeset attivo, moduli fuori dall'initramfs (niente `dracut -f`), `nvidia-persistenced` avviato da udev e salvataggio della memoria video in sospensione.
 
+**Aggiornamenti più rapidi.** A ogni aggiornamento di `dkms-nvidia` DKMS ricompila il modulo per tutti i kernel con gli header installati (circa 45 secondi l'uno): serve, perché è il file che viene caricato dal disco. Di default rigenera anche gli initramfs di tutti i kernel, due volte, e con molti kernel sono minuti sprecati: il driver non sta nell'initramfs. Lo script lo disattiva solo per il modulo `nvidia`, con `/etc/dkms/framework.conf.d/95-nvidia-no-dracut.conf`: gli altri moduli DKMS (es. ZFS, VMware, VirtualBox) mantengono il comportamento predefinito, e ogni kernel nuovo crea comunque il proprio initramfs. Per ridurre il resto del tempo, rimuovi i kernel che non usi più.
+
 **Sospensione.** Non c'è nulla da abilitare: le unità `nvidia-suspend`/`nvidia-resume` delle guide più vecchie non esistono più. Prima di sospendere, il modulo salva la memoria video in un file temporaneo in `/var/tmp` (subvolume `tmp`, fuori dagli snapshot): servono fino a circa 17 GB liberi. Solo sospensione in RAM, niente ibernazione (§11). Da provare una volta con un gioco aperto: `systemctl suspend`, poi `journalctl -b -k | grep -i nvrm` non deve mostrare errori.
 
 **Dopo un aggiornamento del driver riavvia** (dnf5 lo suggerisce): modulo e librerie devono avere la stessa versione, altrimenti giochi e Steam non partono.

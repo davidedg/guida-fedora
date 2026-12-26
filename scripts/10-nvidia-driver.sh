@@ -33,6 +33,22 @@ latest="$(rpm -q kernel-core --qf '%{version}-%{release}.%{arch}\n' 2>/dev/null 
 [ "$running" = "$latest" ] \
   || die "Kernel in esecuzione $running, ultimo installato $latest: riavvia (§3) e rilancia"
 
+# Di default la DKMS di Fedora rigenera gli initramfs di TUTTI i kernel dopo ogni rimozione e ogni
+# installazione di un modulo: circa 20 s per kernel, due volte a ogni aggiornamento di dkms-nvidia.
+# Per NVIDIA non serve: nvidia-kmod-common tiene il driver fuori dall'initramfs (controllato sotto).
+# DKMS legge questi file come codice shell, con il nome del modulo in $module: la regola vale solo
+# per nvidia, gli altri moduli restano al default. Se un giorno $module cambiasse nome, tornerebbe
+# solo la rigenerazione. Va scritta prima di installare, così vale già per questa transazione.
+DKMS_NO_DRACUT=/etc/dkms/framework.conf.d/95-nvidia-no-dracut.conf
+info "DKMS: niente rigenerazione degli initramfs per il modulo nvidia ($DKMS_NO_DRACUT)"
+install -Dm644 /dev/stdin "$DKMS_NO_DRACUT" <<'EOF'
+# Generato da scripts/10-nvidia-driver.sh (§10): il driver NVIDIA non sta nell'initramfs, quindi
+# DKMS non deve rigenerarlo. Gli altri moduli DKMS mantengono il comportamento predefinito.
+if [ "${module:-}" = nvidia ]; then
+  post_transaction=""
+fi
+EOF
+
 info "Installo driver NVIDIA, librerie 32 bit (Steam), CUDA/NVENC, VA-API e modulo DKMS"
 # nvidia-driver-cuda: nvidia-smi e NVENC/CUDA per ffmpeg, OBS, ecc.
 # nvidia-driver-libs.i686: OpenGL/Vulkan a 32 bit, richiesto da Steam anche col client a 64 bit.
@@ -45,6 +61,12 @@ NV_PKGS=(nvidia-driver nvidia-driver-libs.i686 nvidia-driver-cuda nvidia-setting
 dnf install -y "${NV_PKGS[@]}" || warn "dnf ha segnalato un errore (spesso lo scriptlet DKMS): verifico"
 for p in "${NV_PKGS[@]}"; do pkg_installed "$p" || die "$p non installato"; done
 pkg_installed akmod-nvidia && die "akmod-nvidia installato nonostante l'esclusione: rimuovilo (§10)"
+
+if ! grep -qsE '^omit_drivers\+?=.*[" ]nvidia[" ]' /usr/lib/dracut/dracut.conf.d/*.conf; then
+  rm -f "$DKMS_NO_DRACUT"
+  warn "nvidia-kmod-common non esclude più il driver dall'initramfs: ho tolto $DKMS_NO_DRACUT"
+  warn "  Rigenera gli initramfs prima di riavviare: sudo dracut --regenerate-all --force"
+fi
 
 info "Verifico il modulo per ogni kernel con gli header installati"
 failed=0
