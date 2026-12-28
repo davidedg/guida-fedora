@@ -132,27 +132,45 @@ home_subvol_targets() {
   fi
 }
 
-# Chiave MOK (§7): creata da 02b, usata da DKMS per i moduli NVIDIA e dall'hook di firma
-# del kernel CachyOS (§11).
+# Chiave personale (§7): creata da 02b, usata da DKMS per i moduli NVIDIA e dall'hook di firma
+# del kernel CachyOS (§11). I file si chiamano mok.* anche se la chiave è registrata nel db.
 MOK_DIR=/var/lib/dkms
 
-# Vero se il certificato MOK ($1, default $MOK_DIR/mok.pub) è registrato in shim.
-# Niente "mokutil | grep -q": mokutil --test-key esce con 1 proprio quando la chiave è già
-# registrata e, con pipefail, la pipe risulterebbe falsa.
-mok_enrolled() {
-  local out
-  out="$(mokutil --test-key "${1:-$MOK_DIR/mok.pub}" 2>&1 || true)"
-  [[ "$out" == *"already enrolled"* ]]
+# Vero se il certificato DER $2 è nell'elenco stampato da "mokutil $1". Si confronta l'impronta
+# invece di usare "mokutil --test-key", che guarda prima il db: con la chiave in entrambi i posti
+# risponde solo "already in db", e non dice se è ancora registrata come MOK.
+key_in_list() {
+  local fp out
+  fp="$(openssl x509 -inform DER -in "$2" -noout -fingerprint -sha1 2>/dev/null | cut -d= -f2)"
+  [ -n "$fp" ] || return 1
+  out="$(mokutil "$1" 2>/dev/null || true)"
+  [[ "${out,,}" == *"${fp,,}"* ]]
 }
 
-# CN del certificato MOK: è il "signer" atteso nei moduli firmati da DKMS.
+# Vero se il certificato $1 (default: la chiave personale) è registrato come MOK, in shim.
+mok_enrolled() { key_in_list --list-enrolled "${1:-$MOK_DIR/mok.pub}"; }
+
+# Vero se è nel db del firmware (§7.3).
+key_in_db() { key_in_list --db "${1:-$MOK_DIR/mok.pub}"; }
+
+# Vero se shim accetta la chiave personale, in uno dei due posti.
+key_trusted() { mok_enrolled || key_in_db; }
+
+# MOK che EAC v2 non riconosce (§51), una per riga: tutte tranne la CA di Fedora, che shim
+# aggiunge da solo all'elenco, e la chiave "ublue kernel".
+mok_foreign() {
+  mokutil --list-enrolled 2>/dev/null | sed -n 's/^ *Subject: *//p' \
+    | grep -vE 'CN ?= ?(fedoraca|ublue kernel)([/,]|$)' || true
+}
+
+# CN del certificato della chiave personale: è il "signer" atteso nei moduli firmati da DKMS.
 mok_cn() {
   openssl x509 -inform DER -in "$MOK_DIR/mok.pub" -noout -subject -nameopt multiline 2>/dev/null \
     | sed -n 's/^ *commonName *= *//p'
 }
 
 # Verifica (sola lettura) il modulo nvidia del kernel $1: presente, variante open
-# ("Dual MIT/GPL", l'unica di dkms-nvidia, §10) e firmato con la MOK. Ritorna 1 se no.
+# ("Dual MIT/GPL", l'unica di dkms-nvidia, §10) e firmato con la chiave personale. Ritorna 1 se no.
 nvidia_module_check() {
   local kver="$1" lic signer cn
   lic="$(modinfo -k "$kver" -F license nvidia 2>/dev/null || true)"
@@ -163,10 +181,10 @@ nvidia_module_check() {
     return 1
   fi
   if [ -z "$cn" ] || [ "$signer" != "$cn" ]; then
-    warn "$kver: modulo nvidia firmato da '${signer:-nessuno}', atteso '${cn:-?}' (MOK §7)"
+    warn "$kver: modulo nvidia firmato da '${signer:-nessuno}', atteso '${cn:-?}' (§7)"
     return 1
   fi
-  ok "$kver: modulo nvidia open, firmato MOK"
+  ok "$kver: modulo nvidia open, firmato con la chiave personale"
 }
 
 # Compila il modulo NVIDIA (dkms-nvidia) per il kernel $1 se manca, poi lo verifica.

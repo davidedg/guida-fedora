@@ -62,7 +62,13 @@ RUNNING="$(uname -r)"
 # grubby restituisce il percorso visto da GRUB: senza /boot separata è /root/boot/vmlinuz-<k>
 # (il subvolume root, §1.2), quindi si tiene solo ciò che segue "vmlinuz-".
 DEFAULT="$(grubby --default-kernel 2>/dev/null)"; DEFAULT="${DEFAULT##*/vmlinuz-}"
-CACHY_LATEST="$(printf '%s\n' "${KERNELS[@]}" | grep cachyos | sort -V | tail -n1)"
+# Con il COPR di §11.B il predefinito è l'ultimo kernel con la patch "platform keyring": lo dice
+# l'azione DNF5 scritta da 11.
+CACHY_RE=cachy; CACHY_PLATFORM=0
+if grep -qsF 'cachy.*platform' /etc/dnf/libdnf5-plugins/actions.d/cachy-default.actions; then
+  CACHY_RE='cachy.*platform'; CACHY_PLATFORM=1
+fi
+CACHY_LATEST="$(printf '%s\n' "${KERNELS[@]}" | grep "$CACHY_RE" | sort -V | tail -n1)"
 
 # ------------------------------------------------------------------------------------------
 section "Btrfs e mount (§1.2, §1.3)"
@@ -133,12 +139,19 @@ if grep -q '^/var/swap/swapfile[[:space:]]' /etc/fstab 2>/dev/null; then
   fi
 fi
 
-section "Secure Boot, MOK e SELinux (§7)"
+section "Secure Boot, chiave personale e SELinux (§7)"
 sb="$(mokutil --sb-state 2>/dev/null)"
 [[ "$sb" == *"SecureBoot enabled"* ]] && ok "Secure Boot attivo" \
   || fail "Secure Boot non attivo: ${sb:-mokutil non disponibile}"
-mok_enrolled && ok "Chiave MOK $MOK_DIR/mok.pub registrata" \
-  || fail "Chiave MOK $MOK_DIR/mok.pub non registrata o assente (dopo un aggiornamento del BIOS: §7.1)"
+key_mok=0; key_db=0
+mok_enrolled && key_mok=1
+key_in_db && key_db=1
+case "$key_mok$key_db" in
+  10) ok "Chiave personale registrata come MOK" ;;
+  01) ok "Chiave personale registrata nel db del firmware" ;;
+  11) ok "Chiave personale registrata sia come MOK sia nel db" ;;
+  *) fail "Chiave personale $MOK_DIR/mok.pub non registrata o assente (dopo un aggiornamento del BIOS: §7.1)" ;;
+esac
 # Chiavi Microsoft 2023 nel firmware (§7.2): lo shim attuale ha anche la firma 2011, quindi
 # per ora mancarle non è un guasto.
 if [[ "$sb" == *"SecureBoot enabled"* ]]; then
@@ -300,7 +313,7 @@ else
     || fail "libva-nvidia-driver non installato: nessuna decodifica hardware nei browser (§10)"
 fi
 
-section "Kernel (§11)"
+section "Kernel (§11, §51)"
 echo "In esecuzione: $RUNNING; prossimo avvio: ${DEFAULT:-?}"
 if [ -z "$CACHY_LATEST" ]; then
   fail "Nessun kernel CachyOS installato (sudo bash scripts/11-cachyos-kernel.sh)"
@@ -315,9 +328,25 @@ else
   else
     for img in /boot/vmlinuz-*cachyos*; do
       [ -f "$img" ] || continue
-      sbverify --cert "$MOK_DIR/mok.pem" "$img" >/dev/null 2>&1 && ok "Firmato MOK: $img" \
+      sbverify --cert "$MOK_DIR/mok.pem" "$img" >/dev/null 2>&1 && ok "Firmato con la chiave personale: $img" \
         || fail "NON firmato: $img (journalctl -t sign-kernel-mok)"
     done
+  fi
+fi
+# Chiave solo nel db: i kernel CachyOS ufficiali rifiutano i moduli firmati con quella chiave.
+if [ -n "$CACHY_LATEST" ] && [ "$key_mok$key_db" = 01 ] && [ "$CACHY_PLATFORM" = 0 ]; then
+  fail "Chiave solo nel db ma kernel CachyOS del COPR ufficiale: il driver NVIDIA non si carica (§11.B)"
+fi
+# Kernel OGC (§51): EAC v2 vuole la chiave "ublue kernel" e nessuna MOK sconosciuta.
+if printf '%s\n' "${KERNELS[@]}" | grep -q ogc; then
+  enrolled="$(mokutil --list-enrolled 2>/dev/null)"
+  [[ "$enrolled" == *"ublue kernel"* ]] && ok "Kernel OGC: chiave \"ublue kernel\" registrata" \
+    || fail "Kernel OGC installato ma chiave \"ublue kernel\" non registrata: non si avvia (§51.2)"
+  foreign="$(mok_foreign)"
+  if [ -z "$foreign" ]; then
+    ok "Kernel OGC: nessuna MOK sconosciuta a EAC v2"
+  else
+    while read -r l; do note "EAC v2 rifiuta l'avvio finché è registrata questa MOK (§7.3): $l"; done <<<"$foreign"
   fi
 fi
 # Con Secure Boot il kernel Fedora entra in lockdown da solo; il CachyOS grazie a

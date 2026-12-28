@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sezione 50.8: kernel OGC (Open Gaming Collective, lo stesso di Bazzite) per i giochi con
+# Sezione 51: kernel OGC (Open Gaming Collective, lo stesso di Bazzite) per i giochi con
 # Easy Anti-Cheat v2, accanto al kernel CachyOS (§11) che resta il predefinito. Kernel e modulo
 # NVIDIA arrivano dalle immagini di Universal Blue (ghcr.io/ublue-os), firmati con la loro
 # chiave "ublue kernel": skopeo verifica la firma sigstore dell'immagine con la chiave pubblica
@@ -25,14 +25,15 @@ COSIGN_PUB_SHA256=af78ecfda6eb21c35195af3739341715e9cfc3f2f5911dd9c10b0670547bf6
 UBLUE_CERT_FPR=4E:5C:68:47:4C:B1:33:FD:89:84:D9:59:97:62:CE:CE:91:00:C3:E6:CD:8A:97:09:AE:AA:BD:85:DD:9E:70:D1
 MOK_PASSWORD=universalblue   # la stessa di Bazzite (ujust enroll-secure-boot-key)
 
-# Argomenti che EAC v2 vuole sulla riga di comando (§50.8); lockdown=integrity c'è già (§11).
+# Argomenti che EAC v2 vuole sulla riga di comando (§51); lockdown=integrity c'è già (§11).
 EAC_ARGS="lockdown=integrity iommu.passthrough=0 intel_iommu=on sysctl.kernel.kexec_load_disabled=1"
 
 DKMS_WRAPPER=/etc/kernel/install.d/40-dkms.install
 DKMS_DROPIN=/etc/systemd/system/dkms.service.d/50-fedora-guide-ogc.conf
 MCELOG_DROPIN=/etc/systemd/system/mcelog.service.d/50-fedora-guide-ogc.conf
 DNF_DROPIN=/etc/dnf/libdnf5.conf.d/91-ogc-kernel.conf
-MARKER="Generato da scripts/50-gaming--eac-ogc.sh"
+MARKER="Generato da scripts/51-ogc-kernel.sh"
+MARKER_OLD="Generato da scripts/50-gaming--eac-ogc.sh"   # nome precedente dello script
 
 # Pacchetti del kernel OGC installati (NEVRA), escluso quello di $1 se indicato.
 ogc_kernel_pkgs() {
@@ -89,7 +90,7 @@ if [ "${OGC_REMOVE:-0}" = 1 ]; then
   for f in "$DKMS_DROPIN" "$MCELOG_DROPIN" "$DNF_DROPIN"; do
     if [ -e "$f" ]; then rm -f -- "$f"; info "Rimosso $f"; fi
   done
-  if [ -e "$DKMS_WRAPPER" ] && grep -q "$MARKER" "$DKMS_WRAPPER"; then
+  if [ -e "$DKMS_WRAPPER" ] && grep -qF -e "$MARKER" -e "$MARKER_OLD" "$DKMS_WRAPPER"; then
     rm -f -- "$DKMS_WRAPPER"; info "Rimosso $DKMS_WRAPPER"
   fi
   ogc_moddirs_clean
@@ -124,7 +125,7 @@ SB_STATE="$(mokutil --sb-state 2>&1 || true)"
 # default (3) bastano due aggiornamenti del kernel Fedora perché l'OGC venga rimosso.
 info "DNF: installonly_limit=5 ($DNF_DROPIN)"
 install -Dm644 /dev/stdin "$DNF_DROPIN" <<EOF
-# $MARKER (§50.8): il kernel OGC conta nel limite dei kernel Fedora.
+# $MARKER (§51): il kernel OGC conta nel limite dei kernel Fedora.
 [main]
 installonly_limit=5
 EOF
@@ -233,15 +234,15 @@ fi
 # DKMS: i kernel OGC non hanno header (kernel-devel) e il loro modulo NVIDIA arriva già firmato.
 # Senza queste due esclusioni dkms prova a compilare a ogni installazione e a ogni avvio OGC, e
 # fallisce. Non installare kernel-devel OGC: dkms compilerebbe un secondo nvidia.ko, firmato
-# con la MOK della guida, che nell'avvio per EAC potrebbe caricarsi al posto di quello OGC.
+# con la chiave personale, che nell'avvio per EAC potrebbe caricarsi al posto di quello OGC.
 if pkg_installed dkms; then
   info "DKMS: escludo i kernel OGC"
-  if [ -e "$DKMS_WRAPPER" ] && ! grep -q "$MARKER" "$DKMS_WRAPPER"; then
+  if [ -e "$DKMS_WRAPPER" ] && ! grep -qF -e "$MARKER" -e "$MARKER_OLD" "$DKMS_WRAPPER"; then
     die "$DKMS_WRAPPER esiste già e non è di questo script: controllalo a mano."
   fi
   install -Dm755 /dev/stdin "$DKMS_WRAPPER" <<EOF
 #!/usr/bin/bash
-# $MARKER (§50.8). kernel-install lo usa al posto di
+# $MARKER (§51). kernel-install lo usa al posto di
 # /usr/lib/kernel/install.d/40-dkms.install (dkms): salta i kernel OGC, che non hanno header
 # e hanno già il modulo NVIDIA firmato; per gli altri kernel chiama il plugin di dkms.
 [[ "\$2" == *ogc* ]] && exit 0
@@ -250,7 +251,7 @@ plugin=/usr/lib/kernel/install.d/40-dkms.install
 exec "\$plugin" "\$@"
 EOF
   install -Dm644 /dev/stdin "$DKMS_DROPIN" <<EOF
-# $MARKER (§50.8): niente build DKMS all'avvio dei kernel OGC.
+# $MARKER (§51): niente build DKMS all'avvio dei kernel OGC.
 [Unit]
 ConditionKernelVersion=!*ogc*
 EOF
@@ -266,7 +267,7 @@ if pkg_installed mcelog; then
   if [ "$vendor" = AuthenticAMD ] && [ "${family:-0}" -ge 23 ]; then
     info "mcelog: non supportato su AMD famiglia $family, lo salto sui kernel OGC"
     install -Dm644 /dev/stdin "$MCELOG_DROPIN" <<EOF
-# $MARKER (§50.8): mcelog non supporta AMD dalla famiglia 0x17 (Zen);
+# $MARKER (§51): mcelog non supporta AMD dalla famiglia 0x17 (Zen);
 # solo il kernel OGC crea /dev/mcelog, e lì il servizio partirebbe e fallirebbe.
 [Unit]
 ConditionKernelVersion=!*ogc*
@@ -279,7 +280,10 @@ systemctl daemon-reload
 DEFAULT_BEFORE="$(grubby --default-kernel 2>/dev/null || true)"
 
 info "Installo il kernel OGC $KVER"
-dnf install -y --setopt=install_weak_deps=False "${RPMS[@]}" ${KMOD:+"$KMOD"}
+# kernel-uki-virt escluso: se per il limite dei kernel dnf toglie quello Fedora di rilascio (sempre nel
+# repo "fedora"), ne lascia kernel-modules-core e, per soddisfarne le dipendenze, installerebbe
+# quel pacchetto, che mette circa 90 MB nella partizione EFI. Così rimuove anche kernel-modules-core.
+dnf install -y --setopt=install_weak_deps=False --exclude='kernel-uki-virt*' "${RPMS[@]}" ${KMOD:+"$KMOD"}
 # kmod-nvidia ha lo stesso nome e la stessa versione per ogni kernel OGC: se era già installato
 # per un altro kernel, dnf lo considera presente e va reinstallato.
 if [ -n "$KMOD" ] && [ -z "$(modinfo -k "$KVER" -n nvidia 2>/dev/null)" ]; then
@@ -324,6 +328,13 @@ else
     mokutil --import "$TMP/ublue.der" --hash-file "$TMP/hash"
     warn "Al prossimo riavvio, nella schermata blu di MokManager: Enroll MOK, Continue, Yes, password $MOK_PASSWORD, Reboot."
   fi
+fi
+
+# EAC v2 rifiuta l'avvio se è registrata anche una sola MOK che non conosce, pur inutilizzata.
+foreign="$(mok_foreign)"
+if [ -n "$foreign" ]; then
+  while read -r l; do warn "MOK che EAC v2 non riconosce: $l"; done <<<"$foreign"
+  warn "Finché resta registrata i giochi con EAC v2 non partono. Per la chiave della guida segui §7.3: prima nel db, poi via la MOK."
 fi
 
 ok "Kernel OGC $KVER installato. Predefinito: $(grubby --default-kernel)"

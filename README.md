@@ -43,11 +43,16 @@ Guida personale di riferimento per un'unica macchina usata sia per **gaming** ch
     - [5.1.1 KeePassXC come portachiavi di Brave Origin](#511-keepassxc-come-portachiavi-di-brave-origin)
     - [5.1.2 Migrazione del profilo Brave da Windows](#512-migrazione-del-profilo-brave-da-windows)
 - [6. Repository e Codec Multimediali (negativo17)](#6-repository-e-codec-multimediali-negativo17)
-- [7. Secure Boot: Chiave MOK](#7-secure-boot-chiave-mok)
+- [7. Secure Boot: Chiave Personale (MOK o db)](#7-secure-boot-chiave-personale-mok-o-db)
+  - [7.1 Dopo un aggiornamento del BIOS](#71-dopo-un-aggiornamento-del-bios)
+  - [7.2 Aggiornamenti firmware (fwupd)](#72-aggiornamenti-firmware-fwupd)
+  - [7.3 Spostare la chiave nel db del firmware](#73-spostare-la-chiave-nel-db-del-firmware)
 - [8. Sicurezza: YubiKey, Firewall](#8-sicurezza-yubikey-firewall)
 - [9. Snapshot: Snapper + grub-btrfs + Btrfs Assistant](#9-snapshot-snapper--grub-btrfs--btrfs-assistant)
 - [10. Driver GPU NVIDIA (RTX 5080)](#10-driver-gpu-nvidia-rtx-5080)
 - [11. Kernel Gaming: CachyOS](#11-kernel-gaming-cachyos)
+  - [11.A Chiave registrata come MOK: COPR ufficiale](#11a-chiave-registrata-come-mok-copr-ufficiale)
+  - [11.B Chiave nel db: COPR con la patch](#11b-chiave-nel-db-copr-con-la-patch)
 - [12. Monitor: Profilo Colore ICC, HDR, VRR](#12-monitor-profilo-colore-icc-hdr-vrr)
 - [13. Periferiche](#13-periferiche)
 - [14. Virtualizzazione](#14-virtualizzazione)
@@ -55,6 +60,7 @@ Guida personale di riferimento per un'unica macchina usata sia per **gaming** ch
 - [16. Applicativi di Produttività](#16-applicativi-di-produttività)
 - [17. KDE: Servizi di Sessione](#17-kde-servizi-di-sessione)
 - [50. Gaming](#50-gaming)
+- [51. Kernel Gaming OGC per EPIC EACv2](#51-kernel-gaming-ogc-per-epic-eacv2)
 - [99. Checklist di Verifica Finale](#99-checklist-di-verifica-finale)
 - [Fonti e Crediti](#fonti-e-crediti)
 
@@ -151,37 +157,34 @@ I backup che lavorano per percorso (Veeam, restic) non rispettano i confini dei 
 
 ## 2. Installazione di Fedora 45 KDE Plasma
 
-**Secure Boot resta attivo per tutta l'installazione.** Shim, GRUB e kernel Fedora sono firmati con chiavi già presenti nel firmware. Ciò che Fedora non firma (moduli NVIDIA compilati da DKMS, kernel CachyOS) viene firmato con una **chiave MOK personale**: lo script `02b` la crea prima del primo riavvio e il firmware la registra alla prima accensione. È lo stesso meccanismo che usa Bazzite (§7).
+**Secure Boot resta attivo per tutta l'installazione.** Shim, GRUB e kernel Fedora sono firmati con chiavi già presenti nel firmware. Ciò che Fedora non firma (moduli NVIDIA compilati da DKMS, kernel CachyOS) viene firmato con una **chiave personale**: lo script `02b` la crea prima del primo riavvio, e alla prima accensione la si registra come MOK. È lo stesso meccanismo che usa Bazzite (§7).
 
 **Il layout dei subvolumi non si crea a mano.** Il kickstart non è utilizzabile: sulle ISO live Anaconda lo ignora esplicitamente ("Kickstart is not supported on Live ISO installs"). Lo script `02a` installa invece nella sessione live un *drop-in* di configurazione Anaconda ([`configs/anaconda/99-fedora-guide.conf`](configs/anaconda/99-fedora-guide.conf)) che cambia il template del partizionamento automatico. "Usa l'intero disco" produce così direttamente il layout di §1.2/§1.3, già con compressione `zstd:1`. La ISO non viene modificata: tutto vive nella RAM del live.
 
 ### 2.1 Preparazione
 
 1. **Firmware UEFI** (Gigabyte X570): Secure Boot **attivo** in modalità **Standard** (chiavi di fabbrica: includono la CA Microsoft di terze parti che firma shim), CSM disattivato.
-2. Scarica la ISO **Fedora 45 KDE Plasma Desktop** e scrivila con **Rufus in modalità ISO** (non DD). In questa modalità la chiavetta è una normale partizione FAT32 con i file della ISO estratti, quindi resta scrivibile da Windows.
-3. Copia questo repository (cartella `Guida-Fedora`) nella radice della stessa chiavetta. Non serve una seconda chiavetta. Il repo contiene due **submodule** in `vendor/` (grub-btrfs e gli hook Snapper di SysGuides, §9): vanno scaricati insieme al resto, altrimenti lo script 09 si ferma. Da Windows, con Git:
+2. Scarica la ISO **Fedora 45 KDE Plasma Desktop** e scrivila su una chiavetta con **[Fedora Media Writer](https://fedoraproject.org/workstation/download)**, disponibile anche per Windows. La chiavetta diventa in sola lettura: questo repository non ci sta sopra, si scarica dopo, nella sessione live (§2.2).
+3. Serve quindi una connessione a Internet durante l'installazione. Se non l'avrai, prepara il repository su una **seconda chiavetta** FAT32 o exFAT. Da Windows, con Git:
 
    ```powershell
    git clone --recurse-submodules https://github.com/davidedg/guida-fedora.git Guida-Fedora
-   # repo già clonato senza submodule:
-   git -C Guida-Fedora submodule update --init
    ```
 
-   Controllo: `vendor\grub-btrfs` e `vendor\sysguides-snapper-fedora` non devono essere vuote. Lo *Scarica ZIP* di GitHub **non** include i submodule.
-   - *Alternativa:* Fedora Media Writer (o Rufus in modalità DD) scrive un'immagine ISO in sola lettura, che non può ospitare altri file. In quel caso copia il repo su una **seconda chiavetta** FAT32/exFAT, oppure clonalo direttamente nel live: `git clone --recurse-submodules https://github.com/davidedg/guida-fedora.git ~/Guida-Fedora`.
+   I **submodule** in `vendor/` vanno scaricati insieme al resto, altrimenti lo script 09 si ferma (§9). Lo *Scarica ZIP* di GitHub **non** li include. Per un repo già clonato senza: `git -C Guida-Fedora submodule update --init`.
 
 ### 2.2 Installazione
 
-4. Avvia dal USB in modalità UEFI. Nel live apri Konsole e lancia, dalla cartella del repo:
+4. Avvia dal USB in modalità UEFI. Nel live collegati alla rete, apri Konsole, scarica il repo (`git` c'è già) e lancia il primo script:
 
    ```bash
-   cd /run/initramfs/live/Guida-Fedora     # chiavetta di avvio (Rufus, modalità ISO)
+   git clone --recurse-submodules https://github.com/davidedg/guida-fedora.git ~/Guida-Fedora
+   cd ~/Guida-Fedora
    # cd /run/media/liveuser/<CHIAVETTA>/Guida-Fedora   # se usi una seconda chiavetta
-   # cd ~/Guida-Fedora                                  # se l'hai clonato nel live
    sudo bash scripts/02a-live-prepare-installer.sh
    ```
 
-   Il live monta la chiavetta di avvio in `/run/initramfs/live` in sola lettura: va bene così, perché gli script leggono dal repo e non ci scrivono. Se il percorso non esiste, trovalo con `findmnt -o TARGET,SOURCE,FSTYPE | grep -i vfat`. Gli script vanno lanciati con `bash` esplicito perché FAT/exFAT non conserva il bit eseguibile. Se l'installer era già aperto, chiudilo prima: legge la configurazione solo all'avvio.
+   Gli script vanno lanciati con `bash` esplicito: non sono eseguibili. Se l'installer era già aperto, chiudilo prima: legge la configurazione solo all'avvio.
 5. Avvia l'installer (**Install to Hard Drive**):
    - disco di destinazione: **solo** il Samsung 9100 Pro 8TB (§1.1);
    - modalità: **Usa l'intero disco**;
@@ -569,20 +572,29 @@ Script: [`scripts/06-repos-codecs.sh`](scripts/06-repos-codecs.sh)
 
 ---
 
-## 7. Secure Boot: Chiave MOK
+## 7. Secure Boot: Chiave Personale (MOK o db)
 
-Secure Boot resta **attivo**. La catena di fiducia è: firmware (chiavi Microsoft) → shim (firmato Microsoft) → GRUB e kernel Fedora (firmati Fedora) → moduli kernel. Due componenti di questo setup non sono firmati da Fedora e vengono firmati con una **Machine Owner Key** personale, registrata in shim (non nel firmware):
+Secure Boot resta **attivo**. La catena di fiducia è: firmware (chiavi Microsoft) → shim (firmato Microsoft) → GRUB e kernel Fedora (firmati Fedora) → moduli kernel. Due componenti di questo setup non sono firmati da Fedora e vengono firmati con una **chiave personale**:
 
 | Componente | Chi firma | Quando |
 |---|---|---|
 | Moduli NVIDIA open, pacchetto `dkms-nvidia` (§10) | DKMS, in automatico a ogni ricompilazione | installazione driver e ogni nuovo kernel, CachyOS compreso |
 | Kernel CachyOS (§11) | hook `kernel-install` con `sbsign`, stessa chiave (certificato convertito in `mok.pem`) | installazione e ogni aggiornamento del kernel |
 
+La chiave è sempre la stessa, ma si può registrare in due posti. Da questo dipendono il kernel CachyOS da usare e la possibilità di giocare con Easy Anti-Cheat v2 (Fortnite):
+
+| Chiave registrata | Dove sta | Kernel CachyOS | Giochi con EAC v2 (§51) |
+|---|---|---|---|
+| Come **MOK** (Machine Owner Key) | in shim; la registra l'installazione | COPR ufficiale (§11.A) | **no**: EAC rifiuta ogni MOK che non conosce, anche se inutilizzata |
+| Solo nel **`db`** | nel firmware; si aggiunge a mano dal BIOS (§7.3) | COPR con la patch (§11.B) | **sì**, avviando il kernel OGC |
+
+**Quale scegliere.** Resta sulla MOK, che è già pronta, se non ti servono giochi con EAC v2. Altrimenti sposta la chiave nel `db` seguendo §7.3: si può fare anche in un secondo momento. Il kernel Fedora funziona in entrambi i casi.
+
 La chiave viene creata da `02b` (§2, passo 7) in `/var/lib/dkms/mok.key` (privata, `0600`) e `/var/lib/dkms/mok.pub` (certificato DER). È il percorso che la DKMS di Fedora usa di default, ribadito comunque in `/etc/dkms/framework.conf.d/90-fedora-guide.conf`. La registrazione avviene al primo riavvio in MokManager. Verifica:
 
 ```bash
 mokutil --sb-state                            # SecureBoot enabled
-mokutil --test-key /var/lib/dkms/mok.pub      # "... is already enrolled"
+mokutil --test-key /var/lib/dkms/mok.pub      # MOK: "... is already enrolled"; db: "... is already in db"
 ```
 
 Se la registrazione al primo avvio è stata saltata, rimettila in coda e riavvia:
@@ -594,11 +606,11 @@ sudo mokutil --import /var/lib/dkms/mok.pub && sudo reboot   # password temporan
 
 La password serve una sola volta, in MokManager, che legge la tastiera con il layout US: con solo cifre non ci sono sorprese.
 
-> **La chiave privata è un segreto.** Chi la possiede può firmare codice che questa macchina accetterebbe al boot. Il disco non è cifrato (§1.2): è protetta solo dai permessi di root, e nei backup per percorso (§15) va inclusa solo se il backup è cifrato. Se la perdi, generane una nuova e registrala: i moduli si rifirmano alla prossima ricompilazione DKMS.
+> **La chiave privata è un segreto.** Chi la possiede può firmare codice che questa macchina accetterebbe al boot. Il disco non è cifrato (§1.2): è protetta solo dai permessi di root, e nei backup per percorso (§15) va inclusa solo se il backup è cifrato. Nel firmware e in shim va solo la parte pubblica (`mok.pub`). Se la perdi, generane una nuova e registrala: i moduli si rifirmano alla prossima ricompilazione DKMS.
 
 ### 7.1 Dopo un aggiornamento del BIOS
 
-Un aggiornamento del BIOS può riportare il firmware alle impostazioni di fabbrica e cancellare la MOK registrata. Dipende dalla scheda madre: conviene controllare ogni volta. Senza MOK il kernel Fedora parte, quello CachyOS (il predefinito, §11) no:
+Un aggiornamento del BIOS può riportare il firmware alle impostazioni di fabbrica e cancellare la chiave personale, sia la MOK sia quella aggiunta al `db`. Dipende dalla scheda madre: conviene controllare ogni volta. Senza chiave il kernel Fedora parte, quello CachyOS (il predefinito, §11) no:
 
 - GRUB mostra `bad shim signature` e `you need to load the kernel first`, poi *Press any key to continue*;
 - premuto un tasto, compare il menu di GRUB, che resta fermo: non passa da solo a un altro kernel;
@@ -606,9 +618,12 @@ Un aggiornamento del BIOS può riportare il firmware alle impostazioni di fabbri
 
 Da lì:
 
-1. Nel BIOS ricontrolla Secure Boot **attivo** in modalità **Standard**, CSM **spento**, e Fedora prima di Windows nell'ordine di avvio. Se la voce Fedora è sparita, avvia una volta dal disco Fedora con il menu di avvio del firmware: shim la ricrea da solo.
-2. Rimetti in coda la MOK con i comandi qui sopra (`mokutil --import`, password di sole cifre, riavvio, *Enroll MOK* in MokManager).
-3. Al riavvio partono di nuovo il kernel CachyOS e il driver NVIDIA, già firmati con la stessa chiave. Conferma con `sudo bash scripts/99-verify.sh`.
+1. Nel BIOS ricontrolla Secure Boot **attivo**, CSM **spento**, e Fedora prima di Windows nell'ordine di avvio. Se la voce Fedora è sparita, avvia una volta dal disco Fedora con il menu di avvio del firmware: shim la ricrea da solo.
+2. Registra di nuovo la chiave, nello stesso posto di prima:
+   - **MOK**: rimettila in coda con i comandi qui sopra (`mokutil --import`, password di sole cifre, riavvio, *Enroll MOK* in MokManager);
+   - **`db`**: ripeti i passi 1–3 di §7.3. Non registrarla come MOK nel frattempo, se vuoi giocare con EAC v2.
+3. Se usi il kernel OGC (§51), controlla anche la chiave *ublue kernel*: rilancia `sudo bash scripts/51-ogc-kernel.sh`, che la rimette in coda se manca.
+4. Al riavvio partono di nuovo il kernel CachyOS e il driver NVIDIA, già firmati con la stessa chiave. Conferma con `sudo bash scripts/99-verify.sh`.
 
 In alternativa si può spegnere Secure Boot nel BIOS il tempo di riparare: senza Secure Boot nessuna firma viene controllata e parte tutto. Riaccendilo subito dopo: il lockdown del kernel e la verifica delle firme dei moduli dipendono da Secure Boot attivo (§11).
 
@@ -622,7 +637,7 @@ fwupdmgr get-updates
 fwupdmgr update
 ```
 
-Tra questi ci sono anche le chiavi di Secure Boot del firmware: KEK, db (le CA Microsoft) e dbx (la lista di revoca). La MOK invece sta in shim e fwupd non la tocca. Il BIOS della scheda madre di solito non è su LVFS e si aggiorna dal BIOS stesso (§7.1).
+Tra questi ci sono anche le chiavi di Secure Boot del firmware: KEK, db (le CA Microsoft) e dbx (la lista di revoca). Le MOK invece stanno in shim e fwupd non le tocca. Il BIOS della scheda madre di solito non è su LVFS e si aggiorna dal BIOS stesso (§7.1).
 
 Le CA Microsoft del 2011, che firmano shim, sono scadute nel 2026 e vengono sostituite da quelle del 2023. Lo shim di Fedora 45 è firmato con entrambe, quindi oggi parte con le une o con le altre. I prossimi shim potrebbero avere solo la firma 2023: `99-verify.sh` segnala con una nota se il firmware non ha ancora le chiavi 2023. Si controlla anche a mano:
 
@@ -632,6 +647,68 @@ mokutil --db | grep 'CN='    # atteso anche: Microsoft UEFI CA 2023
 ```
 
 Se mancano, arrivano con `fwupdmgr update` (se il produttore le ha pubblicate su LVFS), con un aggiornamento del BIOS o da Windows Update.
+
+### 7.3 Spostare la chiave nel db del firmware
+
+Serve **solo per i giochi con EAC v2** (§51). Epic [lo indica esplicitamente](https://onlineservices.epicgames.com/news/introducing-easy-anti-cheat-linux-v2): le chiavi personali vanno nel `db` del firmware, non tra le MOK, perché EAC pretende che tutte le MOK registrate siano note.
+
+L'ordine conta: **prima la chiave nel `db`, poi il kernel di §11.B, per ultima la rimozione della MOK**. Togliendo subito la MOK, il kernel CachyOS non partirebbe e il driver NVIDIA verrebbe rifiutato. Se qualcosa va storto resta il kernel Fedora in GRUB.
+
+> **Windows con BitLocker:** cambiare il `db` può fargli chiedere la chiave di ripristino. Tienila a portata di mano, o sospendi BitLocker prima.
+
+**1. Copia il certificato** dove il BIOS può leggerlo. Solo la parte pubblica, **mai `mok.key`**:
+
+```bash
+sudo cp /var/lib/dkms/mok.pub /boot/efi/guida-db.cer
+systemctl reboot --firmware-setup
+```
+
+**2. Aggiungilo al `db` dal BIOS.** Sulle Gigabyte AORUS, i nomi possono cambiare un po' con la versione:
+
+1. *Boot* → *Secure Boot*: imposta *Secure Boot Mode* su **Custom** e apri **Key Management**;
+2. **Authorized Signatures (db)** → **Append**. Non *Update*, che sostituisce tutte le chiavi;
+3. se chiede di caricare i valori di fabbrica rispondi **No**, poi scegli il disco e `guida-db.cer`, di tipo *Public Key Certificate*;
+4. controlla che le chiavi nel `db` siano aumentate di una, salva ed esci.
+
+Lascia la modalità su *Custom*: tornando a *Standard* il BIOS può ripristinare le chiavi di fabbrica.
+
+**3. Verifica da Fedora**, e fermati se il risultato è diverso:
+
+```bash
+mokutil --sb-state                         # SecureBoot enabled
+mokutil --test-key /var/lib/dkms/mok.pub   # "... is already in db"
+sudo rm /boot/efi/guida-db.cer
+```
+
+**4. Installa il kernel CachyOS con la patch** (§11.B) e riavvia. La MOK è ancora registrata, ed è giusto così: quel kernel accetta la chiave in entrambi i posti.
+
+```bash
+sudo CACHY_PLATFORM=1 bash scripts/11-cachyos-kernel.sh && sudo reboot
+uname -r        # dopo il riavvio: deve contenere "platform"
+nvidia-smi
+```
+
+**5. Togli la MOK.** `mokutil` chiede una password temporanea (solo cifre), da ripetere nella schermata blu di MokManager: *Delete MOK* → *Continue* → *Yes* → password → *Reboot*.
+
+```bash
+sudo mokutil --delete /var/lib/dkms/mok.pub && sudo reboot
+```
+
+**6. Controlla le MOK rimaste:**
+
+```bash
+mokutil --list-enrolled | grep 'Subject:'
+nvidia-smi
+```
+
+Devono restare solo la CA di Fedora (`CN=fedoraca`), che shim aggiunge da solo, e *ublue kernel* se hai già installato OGC. Qui `mokutil --test-key` non basta: guarda prima il `db` e risponde `already in db` anche se la chiave è ancora registrata come MOK. `99-verify.sh` distingue i due casi.
+
+**Tornare alla MOK.** `mokutil` rifiuta di importare una chiave che è già nel `db`, quindi va prima tolta da lì (procedura ricavata dal comportamento di `mokutil`, non provata):
+
+1. nel BIOS, *Key Management* → **Restore Factory Keys**, che riporta il `db` alle sole chiavi di fabbrica;
+2. avvia il kernel **Fedora** da GRUB: CachyOS non parte, e senza driver NVIDIA il desktop usa simpledrm (§10);
+3. rimetti in coda la MOK con `sudo mokutil --import /var/lib/dkms/mok.pub`, riavvia e scegli *Enroll MOK*;
+4. se vuoi tornare al COPR ufficiale: `sudo CACHY_PLATFORM=0 bash scripts/11-cachyos-kernel.sh` (§11.A).
 
 ---
 
@@ -759,9 +836,9 @@ nvidia-smi
 vainfo        # "VA-API NVDEC driver" e l'elenco dei profili (H.264, HEVC, AV1…)
 ```
 
-Lo script controlla prima il repo (§6), la chiave MOK (§7) e che sia in esecuzione l'ultimo kernel installato (il riavvio di §3: dkms porta gli header solo per quello). Segnala anche se `~/.cache/nvidia` non è ancora il subvolume `nvcache`: va creato con §2.5 **prima** di questo script, perché dal primo login con il driver la cartella si riempie e `02d` non la tocca più (§1.4). Poi installa:
+Lo script controlla prima il repo (§6), la chiave personale (§7) e che sia in esecuzione l'ultimo kernel installato (il riavvio di §3: dkms porta gli header solo per quello). Segnala anche se `~/.cache/nvidia` non è ancora il subvolume `nvcache`: va creato con §2.5 **prima** di questo script, perché dal primo login con il driver la cartella si riempie e `02d` non la tocca più (§1.4). Poi installa:
 
-- `dkms-nvidia`: solo il modulo open. DKMS lo compila e lo firma con la MOK, anche per ogni kernel futuro. Una build fallita non ferma dnf, quindi lo script verifica per ogni kernel che il modulo ci sia, sia open e firmato, e lo compila se manca.
+- `dkms-nvidia`: solo il modulo open. DKMS lo compila e lo firma con la chiave personale, anche per ogni kernel futuro. Una build fallita non ferma dnf, quindi lo script verifica per ogni kernel che il modulo ci sia, sia open e firmato, e lo compila se manca.
 - `nvidia-driver`, `nvidia-settings` e `nvidia-driver-cuda` (`nvidia-smi`, CUDA, NVENC).
 - `nvidia-driver-libs.i686`: le librerie a 32 bit per Steam (§50.0.1), che nessun altro pacchetto installa.
 - `libva-nvidia-driver` (dal repo Fedora) e `libva-utils`: VA-API sopra NVDEC, per la decodifica hardware nei browser. Se `vainfo` non trova il driver ma `LIBVA_DRIVER_NAME=nvidia vainfo` funziona, imposta quella variabile per la sessione.
@@ -774,7 +851,7 @@ Il resto lo fa `nvidia-kmod-common`, senza configurazione a mano: blacklist di `
 
 **Dopo un aggiornamento del driver riavvia** (dnf5 lo suggerisce): modulo e librerie devono avere la stessa versione, altrimenti giochi e Steam non partono.
 
-**Se il modulo non si carica** (build fallita, oppure `Key was rejected by service`: chiave MOK non registrata, §7), il desktop parte comunque con `simpledrm` e il rendering software di Mesa: un solo schermo, senza accelerazione, abbastanza per riparare. Per questo `nvidia-boot-update` toglie `nomodeset` dalla riga di comando. nouveau non è un'alternativa: è in blacklist. Per tornare a un sistema funzionante: il kernel Fedora stock da GRUB (DKMS compila anche per lui) o lo snapshot precedente all'aggiornamento (§9).
+**Se il modulo non si carica** (build fallita, oppure `Key was rejected by service`: chiave personale non registrata, §7, oppure solo nel `db` con un kernel CachyOS senza patch, §11.B), il desktop parte comunque con `simpledrm` e il rendering software di Mesa: un solo schermo, senza accelerazione, abbastanza per riparare. Per questo `nvidia-boot-update` toglie `nomodeset` dalla riga di comando. nouveau non è un'alternativa: è in blacklist. Per tornare a un sistema funzionante: il kernel Fedora stock da GRUB (DKMS compila anche per lui) o lo snapshot precedente all'aggiornamento (§9).
 
 Script: [`scripts/10-nvidia-driver.sh`](scripts/10-nvidia-driver.sh)
 
@@ -782,44 +859,89 @@ Script: [`scripts/10-nvidia-driver.sh`](scripts/10-nvidia-driver.sh)
 
 ## 11. Kernel Gaming: CachyOS
 
+Il kernel CachyOS arriva da un COPR e affianca quello Fedora, che resta come riserva. Ci sono **due COPR**, e la scelta dipende solo da dove è registrata la chiave personale (§7):
+
+| | §11.A COPR ufficiale | §11.B COPR con la patch |
+|---|---|---|
+| Quando | chiave registrata come **MOK**: è la situazione dopo l'installazione | chiave **solo nel `db`** (§7.3) |
+| Giochi con EAC v2 (§51) | no | sì, avviando il kernel OGC |
+| Chi lo pubblica | CachyOS | l'autore di questa guida, dagli stessi sorgenti più una patch |
+
+**In breve: §11.A, a meno che tu non voglia giocare a titoli con EAC v2 come Fortnite.** La differenza è solo nella chiave usata per i moduli: configurazione e prestazioni sono le stesse. §11.B è provvisoria: quando la patch entrerà nel kernel CachyOS resterà una sola procedura.
+
+Prerequisiti di entrambe: chiave personale registrata (§7) e driver NVIDIA installato (§10). Lo script è lo stesso, tiene attivo un COPR alla volta e fa tutto da solo: resta da fare solo il riavvio.
+
+### 11.A Chiave registrata come MOK: COPR ufficiale
+
 ```bash
 sudo bash scripts/11-cachyos-kernel.sh && sudo reboot
 ```
 
+Usa il COPR [`bieszczaders/kernel-cachyos`](https://copr.fedorainfracloud.org/coprs/bieszczaders/kernel-cachyos/). Dal luglio 2025 quel kernel ha le opzioni IMA che gli permettono di caricare moduli firmati con una MOK, quindi il driver NVIDIA DKMS funziona ([copr-linux-cachyos#46](https://github.com/CachyOS/copr-linux-cachyos/issues/46)). Se la chiave è solo nel `db` lo script si ferma e rimanda a §11.B: il kernel partirebbe, ma senza driver NVIDIA.
+
+### 11.B Chiave nel db: COPR con la patch
+
+```bash
+sudo CACHY_PLATFORM=1 bash scripts/11-cachyos-kernel.sh && sudo reboot
+```
+
+**Perché serve.** Il kernel mette le chiavi del `db` in un portachiavi separato (*platform keyring*), che quello di Linus e quello CachyOS non consultano per i moduli: il driver NVIDIA viene rifiutato con `Loading of module with unavailable key is rejected`. Fedora ha da anni una patch che aggiunge quel controllo. Il COPR [`davidedg/kernel-cachyos-platform-keyring`](https://copr.fedorainfracloud.org/coprs/davidedg/kernel-cachyos-platform-keyring/) ricompila il kernel CachyOS con la sola patch di Fedora, e i suoi pacchetti hanno `platform` nella versione. La richiesta di includerla è aperta: [copr-linux-cachyos#101](https://github.com/CachyOS/copr-linux-cachyos/issues/101).
+
+**Cosa comporta:**
+
+- Il kernel accetta moduli firmati con **qualunque** chiave del `db`, comprese quelle Microsoft: è lo stesso comportamento del kernel Fedora.
+- È un COPR personale. Un'[automazione](https://github.com/davidedg/copr-linux-cachyos/tree/autobuild) controlla ogni tre ore se CachyOS ha pubblicato un kernel nuovo e lo ricompila: gli aggiornamenti arrivano qualche ora dopo quelli ufficiali. Se smettono di arrivare, guarda le [esecuzioni](https://github.com/davidedg/copr-linux-cachyos/actions).
+- Rilanciato senza variabile, lo script resta sul COPR già attivo.
+
+**Kernel ufficiali rimasti.** Se arrivi da §11.A, quelli già installati non hanno la patch: tolta la MOK si avviano senza driver NVIDIA. Lo script li elenca con il comando per rimuoverli. Fallo dopo aver provato il kernel nuovo.
+
+**Quando la patch arriverà in CachyOS** si torna al COPR ufficiale, anche con la chiave nel `db`; lo script andrà aggiornato, perché oggi in quel caso si ferma. A parità di versione quello con la patch risulta più recente per dnf, quindi il passaggio avviene alla versione successiva.
+
+### 11.1 Cosa fa lo script
+
 Dopo il riavvio:
 
 ```bash
-uname -r                              # deve contenere "cachyos"
+uname -r                              # deve contenere "cachyos" (e "platform" con §11.B)
 cat /sys/kernel/security/lockdown     # atteso: none [integrity] confidentiality
 cat /sys/module/zswap/parameters/enabled   # atteso: N
 ```
 
-Il kernel CachyOS del COPR **non è firmato**: con Secure Boot attivo shim lo rifiuta (`bad shim signature`). Lo script lo firma con la stessa chiave MOK dei moduli NVIDIA (§7) e installa un hook che lo rifirma a ogni aggiornamento. Dal luglio 2025 il kernel COPR ha anche le opzioni IMA che gli permettono di caricare moduli firmati MOK, quindi il driver NVIDIA DKMS funziona ([copr-linux-cachyos#46](https://github.com/CachyOS/copr-linux-cachyos/issues/46)).
+In ordine:
 
-**Modulo NVIDIA.** DKMS lo compila e lo firma per ogni kernel CachyOS, prendendo gli header da `kernel-cachyos-devel-matched`. Il plugin DKMS può girare prima che gli header siano installati nella stessa transazione, quindi lo script verifica il modulo per ogni kernel CachyOS e lo compila se manca. Il COPR compila con GCC e senza LTO (`CONFIG_CC_IS_GCC=y`, `CONFIG_LTO_NONE=y` su 7.3.4, verificato a novembre 2026), lo stesso compilatore che usa DKMS: lo script avvisa se un giorno passasse a clang (`grep CC_IS_CLANG /usr/src/kernels/*cachyos*/.config`).
-
-Prerequisiti: chiave MOK registrata (§7) e driver NVIDIA installato (§10). Lo script fa tutto da solo: non servono altri comandi né prima né dopo, a parte il riavvio. In ordine:
-
-1. installa `sbsigntools` e converte il certificato MOK in PEM (`/var/lib/dkms/mok.pem`): `sbsign` non legge il DER di `mok.pub`;
-2. installa l'hook di firma in `/etc/kernel/postinst.d/`, **prima** del kernel: così è la stessa transazione dnf a firmarlo;
-3. abilita il COPR `bieszczaders/kernel-cachyos`, lo limita ai pacchetti `kernel-cachyos*` (§6) e installa `kernel-cachyos` e `kernel-cachyos-devel-matched`;
-4. verifica la firma di ogni kernel CachyOS e attiva il booleano SELinux `domain_kernel_load_modules`, richiesto dal kernel CachyOS;
-5. verifica il modulo NVIDIA per ogni kernel CachyOS (compilato, open, firmato con la MOK) e lo compila se manca;
-6. rende predefinito l'ultimo kernel CachyOS, anche dopo gli aggiornamenti futuri (vedi "Kernel predefinito");
-7. aggiunge `lockdown=integrity` e `zswap.enabled=0` alla riga di comando di tutti i kernel, presenti e futuri (vedi "Lockdown" e "zswap").
+1. controlla dov'è registrata la chiave e se il COPR scelto è quello adatto;
+2. installa `sbsigntools` e converte il certificato in PEM (`/var/lib/dkms/mok.pem`): `sbsign` non legge il DER di `mok.pub`;
+3. installa l'hook di firma in `/etc/kernel/postinst.d/`, **prima** del kernel: così è la stessa transazione dnf a firmarlo;
+4. disattiva l'altro COPR, abilita quello scelto, lo limita ai pacchetti `kernel-cachyos*` (§6) e installa `kernel-cachyos` e `kernel-cachyos-devel-matched`;
+5. verifica la firma di ogni kernel CachyOS e attiva il booleano SELinux `domain_kernel_load_modules`, richiesto dal kernel CachyOS;
+6. verifica il modulo NVIDIA per ogni kernel CachyOS (compilato, open, firmato) e lo compila se manca;
+7. rende predefinito l'ultimo kernel CachyOS, anche dopo gli aggiornamenti futuri (§11.4);
+8. aggiunge `lockdown=integrity` e `zswap.enabled=0` alla riga di comando di tutti i kernel, presenti e futuri (§11.5, §11.6).
 
 Ogni verifica stampa `[ OK ]` o `[WARN]`; la checklist di §99 le ripete.
 
-Come funziona l'hook ([`configs/kernel/00-sign-kernel.sh`](configs/kernel/00-sign-kernel.sh)):
+### 11.2 Firma del kernel
+
+Il kernel CachyOS dei COPR **non è firmato**: con Secure Boot attivo shim lo rifiuta (`bad shim signature`). Lo script lo firma con la stessa chiave dei moduli NVIDIA (§7) e installa un hook, [`configs/kernel/00-sign-kernel.sh`](configs/kernel/00-sign-kernel.sh), che firma anche ogni aggiornamento:
 
 - A ogni installazione o aggiornamento di un kernel, `kernel-install` (tramite `95-kernel-hooks.install`) lancia gli script in `/etc/kernel/postinst.d/` con versione e percorso di `/boot/vmlinuz-<versione>`, dopo che l'immagine è stata copiata in `/boot`.
 - Firma **solo i kernel senza alcuna firma**. I kernel Fedora (firmati dalla CA Fedora) non vengono toccati: il fallback stock resta identico al pacchetto, e un errore dell'hook non può rompere entrambi i kernel.
 - Firma su un file temporaneo, lo sostituisce all'originale solo se non è vuoto, poi riverifica. È idempotente: rilanciarlo su un kernel già firmato non fa nulla.
 - `dnf` **ignora** il codice di uscita dell'hook (una firma fallita non blocca l'aggiornamento). Ogni esito va quindi nel journal: dopo un aggiornamento del kernel CachyOS controlla `journalctl -t sign-kernel-mok`, oppure verifica con `sudo sbverify --cert /var/lib/dkms/mok.pem /boot/vmlinuz-<versione>` (atteso: `Signature verification OK`). Firma a mano: `sudo /etc/kernel/postinst.d/00-sign-kernel.sh <versione> /boot/vmlinuz-<versione>`.
 
-**Kernel predefinito.** Fedora rende predefinito il kernel aggiornato più di recente da dnf: con due famiglie di kernel installate, dopo un aggiornamento del kernel stock partirebbe quello. Lo script applica la soluzione indicata nel [README del COPR](https://github.com/CachyOS/copr-linux-cachyos#default-kernel): un'azione DNF5 (`/etc/dnf/libdnf5-plugins/actions.d/cachy-default.actions`) che, dopo ogni transazione su pacchetti `kernel*`, rende predefinito l'ultimo kernel CachyOS. Lo imposta anche subito, quindi non serve un primo avvio di prova. Verifica: `sudo grubby --default-kernel`.
+### 11.3 Modulo NVIDIA
 
-**Lockdown.** Il lockdown impedisce anche a root di modificare il kernel in esecuzione: niente `/dev/mem`, scritture nei registri MSR della CPU, `kexec` di kernel non firmati, ibernazione. Il kernel Fedora entra da solo nel livello `integrity` quando Secure Boot è attivo, grazie a una patch di Fedora (`CONFIG_LOCK_DOWN_IN_EFI_SECURE_BOOT`). Il kernel CachyOS non ha quella patch e partirebbe in `none`: impone comunque le firme dei moduli (`cat /sys/module/module/parameters/sig_enforce` → `Y`, per `CONFIG_IMA_ARCH_POLICY`), ma lascia aperto il resto. Lo script lo allinea con il parametro `lockdown=integrity`, applicato con `grubby --update-kernel=ALL`: vale per le voci esistenti e per i kernel futuri (`/etc/kernel/cmdline`), e sul kernel Fedora non cambia nulla. Il modulo NVIDIA firmato con la MOK si carica anche in lockdown (provato su 7.3.4-cachyos a novembre 2026 con un modulo di prova firmato con la stessa chiave).
+DKMS lo compila e lo firma per ogni kernel CachyOS, prendendo gli header da `kernel-cachyos-devel-matched`. Il plugin DKMS può girare prima che gli header siano installati nella stessa transazione, quindi lo script verifica il modulo per ogni kernel CachyOS e lo compila se manca. Il COPR compila con GCC e senza LTO (`CONFIG_CC_IS_GCC=y`, `CONFIG_LTO_NONE=y` su 7.3.4, verificato a novembre 2026), lo stesso compilatore che usa DKMS: lo script avvisa se un giorno passasse a clang (`grep CC_IS_CLANG /usr/src/kernels/*cachyos*/.config`).
+
+### 11.4 Kernel predefinito e di riserva
+
+Fedora rende predefinito il kernel aggiornato più di recente da dnf: con due famiglie di kernel installate, dopo un aggiornamento del kernel stock partirebbe quello. Lo script applica la soluzione indicata nel [README del COPR](https://github.com/CachyOS/copr-linux-cachyos#default-kernel): un'azione DNF5 (`/etc/dnf/libdnf5-plugins/actions.d/cachy-default.actions`) che, dopo ogni transazione su pacchetti `kernel*`, rende predefinito l'ultimo kernel CachyOS. Con §11.B conta solo l'ultimo kernel con la patch. Lo imposta anche subito, quindi non serve un primo avvio di prova. Verifica: `sudo grubby --default-kernel`.
+
+**Non rimuovere il kernel Fedora stock**: è il fallback. Se un kernel CachyOS non parte, per esempio per una firma mancante (`journalctl -t sign-kernel-mok`) o un modulo NVIDIA non compilato, al riavvio scegli dal menu GRUB il kernel stock o uno snapshot (§10).
+
+### 11.5 Lockdown
+
+Il lockdown impedisce anche a root di modificare il kernel in esecuzione: niente `/dev/mem`, scritture nei registri MSR della CPU, `kexec` di kernel non firmati, ibernazione. Il kernel Fedora entra da solo nel livello `integrity` quando Secure Boot è attivo, grazie a una patch di Fedora (`CONFIG_LOCK_DOWN_IN_EFI_SECURE_BOOT`). Il kernel CachyOS non ha quella patch e partirebbe in `none`: impone comunque le firme dei moduli (`cat /sys/module/module/parameters/sig_enforce` → `Y`, per `CONFIG_IMA_ARCH_POLICY`), ma lascia aperto il resto. Lo script lo allinea con il parametro `lockdown=integrity`, applicato con `grubby --update-kernel=ALL`: vale per le voci esistenti e per i kernel futuri (`/etc/kernel/cmdline`), e sul kernel Fedora non cambia nulla. Il modulo NVIDIA firmato con la chiave personale si carica anche in lockdown (provato su 7.3.4-cachyos a novembre 2026 con un modulo di prova firmato con la stessa chiave).
 
 Due conseguenze:
 
@@ -828,9 +950,9 @@ Due conseguenze:
 
 Per toglierlo: `sudo grubby --update-kernel=ALL --remove-args="lockdown=integrity"` e riavvio.
 
-**zswap.** Lo swap di Fedora è zram: un dispositivo di swap compresso che sta in RAM (`swapon --show` → `/dev/zram0`). zswap è un'altra cosa: una cache compressa che si mette davanti a qualunque swap, zram compreso. Il kernel Fedora lo tiene spento, il CachyOS lo accende di default (`CONFIG_ZSWAP_DEFAULT_ON=y`): le pagine verrebbero compresse prima da zswap e poi di nuovo da zram. Lo script lo spegne con `zswap.enabled=0`, nella stessa chiamata a `grubby`, così i due kernel si comportano allo stesso modo. Con 64 GB di RAM lo swap resta quasi sempre vuoto: è una questione di coerenza più che di prestazioni.
+### 11.6 zswap
 
-**Non rimuovere il kernel Fedora stock**: è il fallback. Se un kernel CachyOS non parte, per esempio per una firma mancante (`journalctl -t sign-kernel-mok`) o un modulo NVIDIA non compilato, al riavvio scegli dal menu GRUB il kernel stock o uno snapshot (§10).
+Lo swap di Fedora è zram: un dispositivo di swap compresso che sta in RAM (`swapon --show` → `/dev/zram0`). zswap è un'altra cosa: una cache compressa che si mette davanti a qualunque swap, zram compreso. Il kernel Fedora lo tiene spento, il CachyOS lo accende di default (`CONFIG_ZSWAP_DEFAULT_ON=y`): le pagine verrebbero compresse prima da zswap e poi di nuovo da zram. Lo script lo spegne con `zswap.enabled=0`, nella stessa chiamata a `grubby`, così i due kernel si comportano allo stesso modo. Con 64 GB di RAM lo swap resta quasi sempre vuoto: è una questione di coerenza più che di prestazioni.
 
 Script: [`scripts/11-cachyos-kernel.sh`](scripts/11-cachyos-kernel.sh)
 
@@ -1010,7 +1132,7 @@ for s in scripts/15-backup--*.sh; do sudo bash "$s"; done
 
 **Escludi sempre** i subvolumi della home (§1.4: `~/Games`, `~/.local/share/Steam/steamapps`, `~/.cache/nvidia`, `~/AppImages` e ogni altra voce di `configs/btrfs/home-subvolumes.conf`) da qualunque job di backup — verifica in particolare Veeam e restic, che lavorano per percorso e non rispettano automaticamente i confini dei subvolumi Btrfs come fa Snapper. Gli script stampano l'elenco dei percorsi da escludere, di tutti gli utenti (le righe di `/etc/fstab` che montano `users/<utente>/<nome>`). Escludi anche le cache dei Flatpak, `~/.var/app/*/cache`: dentro ci sono le cache shader dei launcher Flatpak (Heroic, Bottles, Faugus), che si ricreano da sole. Se hai creato lo swap su disco (§2.4), escludi anche `/var/swap`.
 
-**Segreti nel filesystem**: `/var/lib/dkms/mok.key` (chiave MOK, §7) apre la catena Secure Boot. Escludila dai backup non cifrati, oppure usa solo destinazioni cifrate (restic lo è sempre).
+**Segreti nel filesystem**: `/var/lib/dkms/mok.key` (chiave personale, §7) apre la catena Secure Boot. Escludila dai backup non cifrati, oppure usa solo destinazioni cifrate (restic lo è sempre).
 
 ### 15.1 Veeam Agent for Linux (nosnap)
 
@@ -1240,8 +1362,9 @@ for s in scripts/50-gaming--*.sh; do sudo bash "$s"; done
 | 50.5 | ProtonPlus | Flatpak | [`50-gaming--protonplus.sh`](scripts/50-gaming--protonplus.sh) |
 | 50.6 | Giocare: opzioni di lancio, Proton, HDR | Solo testo | — |
 | 50.7 | Ludusavi (backup dei salvataggi) | Flatpak | [`50-gaming--ludusavi.sh`](scripts/50-gaming--ludusavi.sh) |
-| 50.8 | Kernel OGC per Easy Anti-Cheat v2 | Immagini Universal Blue (firmate) | [`50-gaming--eac-ogc.sh`](scripts/50-gaming--eac-ogc.sh) |
-| 50.9 | Epic Games Launcher (nativo, anteprima) | AppImage di Epic con Gear Lever | [`50-gaming--epic.sh`](scripts/50-gaming--epic.sh) |
+| 50.8 | Epic Games Launcher (nativo, anteprima) | AppImage di Epic con Gear Lever | [`50-gaming--epic.sh`](scripts/50-gaming--epic.sh) |
+
+Il kernel per i giochi con Easy Anti-Cheat v2 (Fortnite) è a parte, in §51: non fa parte del ciclo qui sopra.
 
 I Flatpak arrivano da Flathub: ogni script lo attiva da solo se serve (§16.0.1). I dati dei launcher vanno in `~/Games`, che è già un subvolume dedicato (§1.4).
 
@@ -1357,31 +1480,7 @@ Copia i salvataggi dei giochi in una cartella di backup, riconoscendoli dal data
 
 Il backup si lancia a mano dall'interfaccia, oppure da terminale con `flatpak run com.github.mtkennerly.ludusavi backup --force`, anche da un timer systemd dell'utente se lo vuoi periodico.
 
-### 50.8 Kernel OGC per Easy Anti-Cheat v2
-
-```bash
-sudo bash scripts/50-gaming--eac-ogc.sh
-```
-
-Easy Anti-Cheat Linux v2 accetta solo un avvio con Secure Boot, TPM 2.0 e measured boot, kernel e moduli firmati da chiavi note (Fedora, Universal Blue, Canonical, …) e alcuni argomenti del kernel ([requisiti](https://www.easy.ac/support/articles#linux-setup)). Il kernel CachyOS (§11) e il modulo NVIDIA di DKMS (§10) sono firmati con la MOK della guida, che EAC non conosce. Lo script installa, **accanto** a CachyOS, il kernel **OGC** (Open Gaming Collective, lo stesso di Bazzite) con il suo modulo NVIDIA, entrambi firmati da Universal Blue con la chiave *ublue kernel*: è una voce di avvio da scegliere in GRUB solo per i giochi con EAC. CachyOS resta il kernel predefinito. A differenza del kernel EAC di Nobara, OGC ha SELinux: nessun relabel al ritorno su CachyOS.
-
-Cosa fa:
-
-- **Provenienza.** Scarica l'immagine `ghcr.io/ublue-os/akmods-nvidia-open:ogc-45-…` (senza driver NVIDIA, `akmods:ogc-45-…`) e la accetta solo se la firma sigstore è valida per la chiave pubblica di Universal Blue (verificata da `skopeo`, nessun altro strumento); chiave e certificato *ublue kernel* vengono dal repo [ublue-os/akmods](https://github.com/ublue-os/akmods) e devono coincidere con gli SHA-256 fissati nello script. Prima di installare controlla che `vmlinuz` e `nvidia.ko` siano firmati con *ublue kernel*. Gli RPM non hanno una firma GPG propria: la garanzia è la firma dell'immagine.
-- **Avvio.** Aggiunge alla sola voce OGC `iommu.passthrough=0 intel_iommu=on sysctl.kernel.kexec_load_disabled=1` (EAC controlla `intel_iommu` anche su AMD); `lockdown=integrity` c'è già (§11).
-- **Driver NVIDIA.** Il modulo OGC deve avere la stessa versione del driver di negativo17 (§10), altrimenti nell'avvio OGC la GPU non parte. Lo script blocca `nvidia-kmod-common` su quella versione (`dnf versionlock`): `dnf upgrade` non aggiorna più il driver da solo. Per aggiornarlo si rilancia lo script: se Universal Blue ha già pubblicato il modulo OGC per la versione nuova di negativo17, aggiorna driver e kernel insieme; se no, aspetta.
-- **DKMS.** Esclude i kernel OGC (`/etc/kernel/install.d/40-dkms.install` e un drop-in di `dkms.service`): non hanno header e il loro modulo è già pronto. Non installare `kernel-devel` di OGC: DKMS compilerebbe un secondo `nvidia.ko` firmato con la MOK della guida.
-- **mcelog.** Il kernel OGC crea `/dev/mcelog` (Fedora e CachyOS no), ma `mcelog` non funziona sui processori AMD Zen (famiglia 0x17 e successive): su quei processori un drop-in salta il servizio con i kernel OGC.
-- **Limite dei kernel.** Il pacchetto OGC si chiama `kernel` come quello Fedora e conta nello stesso limite: per dnf `7.3.8-300` è più recente di `7.3.8-ogc4.1`, quindi con il limite di default (3) l'OGC verrebbe rimosso dopo due aggiornamenti del kernel Fedora. Lo script porta `installonly_limit` a 5 (`/etc/dnf/libdnf5.conf.d/91-ogc-kernel.conf`). Rilancialo ogni tanto: installa l'ultima versione OGC e toglie le precedenti.
-- **Chiave MOK.** Mette in coda la registrazione di *ublue kernel* (`4E:5C:68:47:…:70:D1`, la stessa di Bazzite). Al riavvio successivo, nella schermata blu di MokManager: *Enroll MOK* → *Continue* → *Yes* → password `universalblue` → *Reboot*.
-
-Per avviare OGC sceglilo nel menu di GRUB, oppure per il solo prossimo avvio: `sudo grub2-reboot "$(cat /etc/machine-id)-<versione>"`, con il comando completo stampato dallo script. Una versione precisa si installa con `sudo OGC_TAG=ogc-45-<versione>.x86_64 bash scripts/50-gaming--eac-ogc.sh`.
-
-**Disinstallazione**, da un kernel non OGC: `sudo OGC_REMOVE=1 bash scripts/50-gaming--eac-ogc.sh`. Toglie kernel e modulo OGC, il blocco del driver e le impostazioni sopra; chiede se mettere in coda anche la rimozione della chiave *ublue kernel* (lasciala se sullo stesso PC c'è Bazzite).
-
-La MOK della guida resta registrata, e il kernel OGC (con `INTEGRITY_MACHINE_KEYRING`) la accetta per i moduli anche se nell'avvio OGC non ne carica nessuno firmato con essa. Se EAC accetti questa situazione si vede solo provando un gioco EAC v2 sul PC, con Secure Boot e TPM attivi: se rifiuta, la prova successiva è togliere temporaneamente la MOK della guida (`mokutil --delete`).
-
-### 50.9 Epic Games Launcher
+### 50.8 Epic Games Launcher
 
 ```bash
 sudo bash scripts/50-gaming--epic.sh
@@ -1391,13 +1490,101 @@ Il nuovo Epic Games Launcher gira **nativo su Linux**, in anteprima ([launcher.e
 
 Lo script va lanciato con `sudo` dal tuo terminale, dopo Gear Lever (§16.9). Scarica l'AppImage dall'URL di Epic, solo in HTTPS e solo dai domini `epicgames.com` (Epic non pubblica firme né checksum: lo script ne stampa lo SHA-256), controlla che sia davvero un AppImage e lo integra con Gear Lever: il file va in `~/AppImages` (§1.4), la voce *Epic Games Launcher* nel menu Giochi, con il protocollo `com.epicgames.launcher://` che serve per tornare al launcher dopo il login nel browser. Come sorgente degli aggiornamenti imposta in Gear Lever l'URL di download di Epic: si aggiorna da Gear Lever, su richiesta. Rilanciato, se è già integrato non fa nulla. Il runtime dell'AppImage è statico: `fuse-libs` (§16.9) non gli serve.
 
-Per giocare con EAC v2 avvia il kernel OGC (§50.8), con Secure Boot e TPM attivi. Al primo avvio di un gioco protetto Epic chiede di installare il proprio servizio anti-cheat di sistema: accetta lì, non usare installatori trovati altrove e non avviare il launcher come root. EAC v2 su Linux è in beta.
+Per giocare con EAC v2 serve il kernel OGC, con Secure Boot e TPM attivi e senza MOK personali: è tutto in §51. Al primo avvio di un gioco protetto Epic chiede di installare il proprio servizio anti-cheat di sistema: accetta lì, non usare installatori trovati altrove e non avviare il launcher come root. EAC v2 su Linux è in beta.
 
 **Giochi Windows.** Il launcher non contiene Wine né Proton, ma gestisce da solo lo strato di compatibilità: al primo gioco Windows chiede il consenso e scarica **GE-Proton** dalle release GitHub, in una versione scelta e fissata da Epic (dalla 0.129.0 è GE-Proton 11-14), controlla l'archivio con SHA-512 e lo tiene in `~/.local/share/com.epicgames.eglv2/compat/runtime`, aggiornandolo poi in background. Non si sceglie la versione dall'app e non va installato nulla a mano: né Proton da ProtonPlus (§50.5) né umu. Al sistema servono solo i driver Vulkan anche a 32 bit (`vulkan-loader.i686` e `nvidia-driver-libs.i686`, già installati dallo Steam del §50.0.1): lo script avvisa se mancano.
 
 **Disinstallazione:** `sudo EPIC_REMOVE=1 bash scripts/50-gaming--epic.sh` toglie la voce dal menu e cancella l'AppImage; dati e giochi installati restano nella home.
 
 Script: [`scripts/50-gaming--*.sh`](scripts/) (uno per programma, vedi tabella; §50.6 non ha script)
+
+---
+
+## 51. Kernel Gaming OGC per EPIC EACv2
+
+Serve **solo per i giochi con Easy Anti-Cheat v2**, come Fortnite. EAC v2 accetta un avvio solo se conosce chi ha firmato kernel e moduli. Il kernel CachyOS (§11) e il modulo NVIDIA di DKMS (§10) sono firmati con la chiave personale, quindi non vanno bene.
+
+La soluzione è un secondo kernel, da scegliere in GRUB quando si vuole giocare: **OGC** (Open Gaming Collective, lo stesso di Bazzite) con il suo modulo NVIDIA, entrambi firmati da Universal Blue con la chiave *ublue kernel*. CachyOS resta il predefinito. A differenza del kernel EAC di Nobara, OGC ha SELinux: nessun relabel al ritorno su CachyOS.
+
+### 51.1 Requisiti e chiavi
+
+| Requisito ([elenco di Epic](https://www.easy.ac/support/articles#linux-setup)) | Chi se ne occupa |
+|---|---|
+| Secure Boot attivo | già così (§7) |
+| TPM 2.0 attivo e measured boot | BIOS: *AMD CPU fTPM* attivo |
+| Kernel e moduli firmati da chiavi note (Fedora, Universal Blue, Canonical, …) | lo script (§51.2) |
+| Argomenti del kernel richiesti | lo script (§51.3) |
+| **Nessuna MOK sconosciuta registrata** | **tu, con §7.3** |
+
+**La chiave personale non può restare tra le MOK.** EAC v2 rifiuta l'avvio se ne trova anche una sola che non conosce, pur inutilizzata: provato con Fortnite a dicembre 2026. Togliendola e basta, però, smettono di funzionare CachyOS e il suo driver NVIDIA: va spostata nel `db` del firmware, dove EAC la accetta. Situazione finale, provata sul PC con Fortnite:
+
+| Chiave | Dove | A cosa serve |
+|---|---|---|
+| Personale | solo `db` | kernel CachyOS (§11.B) e moduli DKMS, per l'uso quotidiano |
+| *ublue kernel* | MOK | kernel OGC e il suo modulo NVIDIA |
+
+### 51.2 Installazione
+
+1. **Sposta la chiave personale nel `db`** seguendo §7.3, che comprende il passaggio al kernel CachyOS di §11.B.
+2. **Installa il kernel OGC** e riavvia:
+
+   ```bash
+   sudo bash scripts/51-ogc-kernel.sh && sudo reboot
+   ```
+
+3. **Registra la chiave di Universal Blue** nella schermata blu di MokManager: *Enroll MOK* → *Continue* → *Yes* → password `universalblue` → *Reboot*. L'impronta è `4E:5C:68:47:…:70:D1`, la stessa di Bazzite.
+4. **Controlla le MOK:** `mokutil --list-enrolled | grep 'Subject:'` deve mostrare solo `fedoraca` e `ublue kernel`.
+5. **Installa Epic Games Launcher** (§50.8) e avvia OGC (§51.4).
+
+L'ordine dei primi due passi si può invertire: lo script avvisa se trova MOK che EAC non accetta, e `99-verify.sh` ripete il controllo.
+
+### 51.3 Cosa imposta lo script
+
+**Provenienza.** Scarica l'immagine `ghcr.io/ublue-os/akmods-nvidia-open:ogc-45-…` (senza driver NVIDIA, `akmods:ogc-45-…`) e la accetta solo se la firma sigstore è valida per la chiave pubblica di Universal Blue, verificata da `skopeo`. Chiave e certificato *ublue kernel* vengono dal repo [ublue-os/akmods](https://github.com/ublue-os/akmods) e devono coincidere con gli SHA-256 fissati nello script. Prima di installare controlla che `vmlinuz` e `nvidia.ko` siano firmati con *ublue kernel*. Gli RPM non hanno una firma GPG propria: la garanzia è la firma dell'immagine.
+
+| Cosa | Impostazione | Perché |
+|---|---|---|
+| Riga di comando, solo voce OGC | `iommu.passthrough=0 intel_iommu=on sysctl.kernel.kexec_load_disabled=1` | li chiede EAC, `intel_iommu` anche su AMD; `lockdown=integrity` c'è già (§11.5) |
+| Driver NVIDIA | versione bloccata con `dnf versionlock` su `nvidia-kmod-common` | il modulo OGC e il driver di negativo17 (§10) devono avere la stessa versione, o nell'avvio OGC la GPU non parte |
+| DKMS | kernel OGC esclusi (`/etc/kernel/install.d/40-dkms.install` e un drop-in di `dkms.service`) | non hanno header e il loro modulo è già pronto |
+| mcelog | servizio saltato con OGC, sugli AMD Zen | OGC crea `/dev/mcelog`, ma `mcelog` non supporta quei processori |
+| Limite dei kernel | `installonly_limit=5` (`/etc/dnf/libdnf5.conf.d/91-ogc-kernel.conf`) | il pacchetto si chiama `kernel` come quello Fedora: con il limite di default (3) verrebbe rimosso dopo due aggiornamenti |
+
+> **Non installare `kernel-devel` di OGC:** DKMS compilerebbe un secondo `nvidia.ko` firmato con la chiave personale, che EAC non accetta.
+
+### 51.4 Avvio e aggiornamenti
+
+**Avviare OGC.** Sceglilo nel menu di GRUB, oppure solo per il prossimo avvio:
+
+```bash
+sudo grub2-reboot "$(cat /etc/machine-id)-<versione>" && sudo systemctl reboot
+```
+
+Lo script stampa il comando già completo. Il riavvio successivo torna su CachyOS.
+
+**Aggiornare.** `dnf upgrade` non aggiorna né il kernel OGC né il driver NVIDIA, che resta bloccato. Rilancia ogni tanto lo script: installa l'ultima versione OGC, toglie le precedenti e aggiorna insieme il driver. Se Universal Blue non ha ancora pubblicato il modulo per la versione nuova di negativo17, si ferma: riprova più avanti. Per una versione precisa: `sudo OGC_TAG=ogc-45-<versione>.x86_64 bash scripts/51-ogc-kernel.sh`.
+
+**Se EAC rifiuta l'avvio**, controlla nell'ordine:
+
+```bash
+uname -r                                     # deve contenere "ogc"
+mokutil --sb-state                           # SecureBoot enabled
+ls /dev/tpmrm0                               # TPM 2.0 presente
+mokutil --list-enrolled | grep 'Subject:'    # solo fedoraca e ublue kernel
+modinfo -F signer nvidia                     # ublue kernel
+```
+
+### 51.5 Disinstallazione
+
+Da un kernel non OGC:
+
+```bash
+sudo OGC_REMOVE=1 bash scripts/51-ogc-kernel.sh
+```
+
+Toglie kernel e modulo OGC, il blocco del driver e le impostazioni di §51.3. Chiede se mettere in coda anche la rimozione della chiave *ublue kernel*: lasciala se sullo stesso PC c'è Bazzite. La chiave personale non viene toccata e può restare nel `db`; per riportarla tra le MOK vedi §7.3.
+
+Script: [`scripts/51-ogc-kernel.sh`](scripts/51-ogc-kernel.sh)
 
 ---
 
@@ -1413,7 +1600,7 @@ Lo script legge e basta, non modifica nulla. Per ogni controllo stampa una riga:
 - `[ERR ]`: il sistema è diverso da così. Lo script conta gli errori e, se ce n'è almeno uno, esce con codice 1;
 - `[NOTA]`: da guardare, ma non è un guasto: riavvio in sospeso dopo un aggiornamento, file `.rpmnew`/`.rpmsave` in `/etc`, unità utente fallite, avvisi di `virt-host-validate`.
 
-I componenti opzionali (swap su disco §2.4, KeePassXC come portachiavi §5.1.1, font §16.0.2, gaming §50, virtualizzazione §14) si controllano solo se installati. La sezione NVIDIA si salta se non c'è una scheda NVIDIA, per esempio in una VM di prova. Con `sudo VERBOSE=1 bash scripts/99-verify.sh` lo script stampa anche l'output completo di `lsblk`, `snapper ls`, `nvidia-smi`, `dkms status` e `virt-host-validate`.
+I componenti opzionali (swap su disco §2.4, KeePassXC come portachiavi §5.1.1, font §16.0.2, gaming §50, kernel OGC §51, virtualizzazione §14) si controllano solo se installati. La sezione NVIDIA si salta se non c'è una scheda NVIDIA, per esempio in una VM di prova. Con `sudo VERBOSE=1 bash scripts/99-verify.sh` lo script stampa anche l'output completo di `lsblk`, `snapper ls`, `nvidia-smi`, `dkms status` e `virt-host-validate`.
 
 La tabella elenca i comandi per ripetere a mano ogni controllo:
 
@@ -1425,7 +1612,7 @@ La tabella elenca i comandi per ripetere a mano ogni controllo:
 | Swap | `swapon --show` | `/dev/zram0` con priorità 100; se hai fatto §2.4, anche `/var/swap/swapfile` con priorità più bassa |
 | Subvolumi della home | `findmnt --mountpoint ~/Games`, `findmnt --mountpoint ~/.local/share/Steam/steamapps`, `findmnt --mountpoint ~/.cache/nvidia`, `findmnt --mountpoint ~/AppImages` (uno alla volta: con due argomenti `findmnt` li legge come sorgente e destinazione) | montati da `[/users/<utente>/games]`, `[/users/<utente>/steam]`, `[/users/<utente>/nvcache]` e `[/users/<utente>/appimages]`; i primi tre con `chattr +C` (§1.4) |
 | Secure Boot | `mokutil --sb-state` | `SecureBoot enabled` |
-| Chiave MOK | `mokutil --test-key /var/lib/dkms/mok.pub` | `is already enrolled` (se manca dopo un aggiornamento del BIOS: §7.1) |
+| Chiave personale | `mokutil --test-key /var/lib/dkms/mok.pub` | `is already enrolled` (MOK) o `is already in db` (§7.3); se manca dopo un aggiornamento del BIOS: §7.1 |
 | Chiavi Microsoft 2023 | `mokutil --kek`, `mokutil --db` | `Microsoft Corporation KEK 2K CA 2023` e `Microsoft UEFI CA 2023`; se mancano è solo una nota (§7.2) |
 | SELinux | `getenforce`, `getsebool domain_kernel_load_modules` | `Enforcing`, `on` (§11) |
 | inotify | `sysctl fs.inotify.max_user_instances` | `256` (§3) |
@@ -1436,16 +1623,17 @@ La tabella elenca i comandi per ripetere a mano ogni controllo:
 | COPR | `grep -r includepkgs /etc/dnf/repos.override.d` | una riga `includepkgs` per ogni COPR attivo (§6) |
 | Codec | `rpm -q ffmpeg --qf '%{vendor}'` | `negativo17.org` |
 | GPU | `nvidia-smi` | driver e RTX 5080 rilevati |
-| Modulo NVIDIA | `dkms status`, `modinfo -k <kernel> -F license nvidia`, `modinfo -k <kernel> -F signer nvidia` | `Dual MIT/GPL` e signer = CN della MOK per il kernel in esecuzione e per quello del prossimo avvio (`grubby --default-kernel`), che deve esserci **prima** di riavviare (§10) |
+| Modulo NVIDIA | `dkms status`, `modinfo -k <kernel> -F license nvidia`, `modinfo -k <kernel> -F signer nvidia` | `Dual MIT/GPL` e signer = CN della chiave personale per il kernel in esecuzione e per quello del prossimo avvio (`grubby --default-kernel`), che deve esserci **prima** di riavviare (§10) |
 | Driver caricato | `cat /sys/module/nvidia/version`, `modinfo -F version nvidia` | stessa versione; se diversa, il driver è stato aggiornato e manca il riavvio |
 | Sospensione NVIDIA | `grep -E 'PreserveVideo|TemporaryFile' /proc/driver/nvidia/params`, `df -h /var/tmp` | `PreserveVideoMemoryAllocations: 1`, `TemporaryFilePath: "/var/tmp"`, almeno 17 GB liberi (§10) |
 | VA-API | `rpm -q libva-nvidia-driver`, `vainfo` | pacchetto installato, `VA-API NVDEC driver` con l'elenco dei profili (§10) |
 | Riga di comando | `cat /proc/cmdline` | contiene `rd.driver.blacklist=nouveau`, nessun `nomodeset` (§10) |
 | Flathub | `flatpak remotes` | `flathub` presente, non `disabled` (§16.0.1) |
 | Font | `fc-match 'Times New Roman'`, `fc-match Calibri` | `Times.ttf`, `Carlito` (§16.0.2) |
-| Kernel | `uname -r`, `grubby --default-kernel` | kernel CachyOS attivo (o stock in fallback); predefinito l'ultimo CachyOS installato (§11) |
-| Lockdown | `cat /sys/kernel/security/lockdown` | `[integrity]` su entrambi i kernel (§11) |
-| zswap | `cat /sys/module/zswap/parameters/enabled` | `N` su entrambi i kernel: lo swap è solo zram (§11) |
+| Kernel | `uname -r`, `grubby --default-kernel` | kernel CachyOS attivo (o stock in fallback); predefinito l'ultimo CachyOS installato, con §11.B l'ultimo che contiene `platform` (§11) |
+| Kernel OGC | `mokutil --list-enrolled \| grep 'Subject:'` | solo se hai fatto §51: `ublue kernel` presente e nessuna MOK personale (è una nota: gli altri kernel funzionano comunque) |
+| Lockdown | `cat /sys/kernel/security/lockdown` | `[integrity]` su tutti i kernel (§11.5) |
+| zswap | `cat /sys/module/zswap/parameters/enabled` | `N` su entrambi i kernel: lo swap è solo zram (§11.6) |
 | Firma kernel CachyOS | `sudo sbverify --cert /var/lib/dkms/mok.pem /boot/vmlinuz-<versione-cachyos>` | `Signature verification OK` per ogni kernel CachyOS (§11) |
 | Gaming | `rpm -q gamemode`, `ls -l /dev/ntsync` | GameMode installato (si attiva solo con un gioco in corso); `/dev/ntsync` presente e apribile dall'utente (§50) |
 | Virtualizzazione | `virt-host-validate qemu` | nessun `FAIL` (§14) |
@@ -1469,7 +1657,8 @@ Script: [`scripts/99-verify.sh`](scripts/99-verify.sh)
 - Ludusavi: [repository e documentazione](https://github.com/mtkennerly/ludusavi) (v0.31.0, aprile 2026), [Flathub](https://flathub.org/apps/com.github.mtkennerly.ludusavi)
 - Font Microsoft: `lpf-mscore-fonts` di [RPM Fusion](https://rpmfusion.org) (solo lo spec), checksum incrociati con [AUR ttf-ms-fonts](https://aur.archlinux.org/packages/ttf-ms-fonts)
 - Firme RPM obbligatorie da Fedora 45: [Changes/Enforcing signature checking by default](https://fedoraproject.org/wiki/Changes/Enforcing_signature_checking_by_default)
-- Kernel gaming: [CachyOS/copr-linux-cachyos](https://github.com/CachyOS/copr-linux-cachyos), [firma MOK del kernel CachyOS su Fedora (gist)](https://gist.github.com/mikaeldui/bf3cd9b6932ff3a2d49b924def778ebb)
+- Kernel gaming: [CachyOS/copr-linux-cachyos](https://github.com/CachyOS/copr-linux-cachyos), [firma MOK del kernel CachyOS su Fedora (gist)](https://gist.github.com/mikaeldui/bf3cd9b6932ff3a2d49b924def778ebb), [patch "platform keyring": issue copr-linux-cachyos#101](https://github.com/CachyOS/copr-linux-cachyos/issues/101)
+- Easy Anti-Cheat v2 e kernel OGC: [requisiti di EAC su Linux](https://www.easy.ac/support/articles#linux-setup), [FAQ di Epic su MOK e db](https://onlineservices.epicgames.com/news/introducing-easy-anti-cheat-linux-v2), [ublue-os/akmods](https://github.com/ublue-os/akmods), [Fortnite su Fedora (Chris Titus)](https://christitus.com/play-fortnite-on-fedora-linux-with-eac-v2/), [chiavi nel db sulle schede Aorus](https://github.com/perez987/OpenCore-and-UEFI-Secure-Boot/blob/main/guide/Insert%20keys%20into%20the%20firmware.md)
 - YubiKey U2F: [video guida](https://www.youtube.com/watch?v=6VSxwr09Rf0)
 - Tastiera: [ckb-next](https://github.com/ckb-next/ckb-next), fork [ckb-next-ddg](https://github.com/davidedg/ckb-next-ddg), [COPR davidedg/ckb-next-ddg](https://copr.fedorainfracloud.org/coprs/davidedg/ckb-next-ddg/)
 - Sensori Corsair: [OpenLinkHub](https://github.com/jurkovic-nikola/OpenLinkHub)

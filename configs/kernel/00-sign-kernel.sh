@@ -1,5 +1,5 @@
 #!/bin/bash
-# Hook kernel-install: firma con la chiave MOK (§7) i kernel che non hanno alcuna firma.
+# Hook kernel-install: firma con la chiave personale (§7) i kernel che non hanno alcuna firma.
 # Installato da scripts/11-cachyos-kernel.sh in /etc/kernel/postinst.d/00-sign-kernel.sh
 # (0755, root:root). Riferimento: README §11.
 #
@@ -52,7 +52,7 @@ fi
 
 # Già firmato con la nostra chiave: niente da fare.
 if /usr/bin/sbverify --cert "$CERT" "$KERNEL_IMAGE" >/dev/null 2>&1; then
-	log info "$KERNEL_IMAGE già firmato con la chiave MOK: salto"
+	log info "$KERNEL_IMAGE già firmato con la chiave personale: salto"
 	exit 0
 fi
 

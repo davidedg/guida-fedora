@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sezione 50.9: Epic Games Launcher nativo per Linux (anteprima, AppImage ufficiale di Epic,
+# Sezione 50.8: Epic Games Launcher nativo per Linux (anteprima, AppImage ufficiale di Epic,
 # indicato per Fedora 43 o successive), integrato nel menu da Gear Lever (§16.9) con l'URL di
 # download di Epic come sorgente degli aggiornamenti. Va lanciato dopo
 # scripts/16-apps--gearlever.sh. Lo scarica solo da HTTPS sui domini epicgames.com: Epic non

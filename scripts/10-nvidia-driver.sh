@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Sezione 10: driver NVIDIA (RTX 5080/Blackwell) da negativo17: dkms-nvidia (solo modulo open),
-# firmato da DKMS con la chiave MOK (§7). Mai akmod (escluso da 06). Nessun blacklist o
+# firmato da DKMS con la chiave personale (§7). Mai akmod (escluso da 06). Nessun blacklist o
 # parametro kernel a mano: li gestisce nvidia-kmod-common (nvidia-boot-update, modprobe.d).
 # Va lanciato dopo scripts/02d-home-subvolumes.sh (§2.5): il driver crea ~/.cache/nvidia (cache
 # shader) al primo login, e 02d vi monta il subvolume nvcache solo se la cartella è vuota; se non
@@ -16,9 +16,9 @@ dnf repolist --enabled 2>/dev/null | grep -q '^fedora-multimedia ' \
 pkg_installed rpmfusion-nonfree-release && die "RPM Fusion presente: incompatibile con negativo17 (§6)"
 
 [ -f "$MOK_DIR/mok.key" ] && [ -f "$MOK_DIR/mok.pub" ] \
-  || die "Chiave MOK assente in $MOK_DIR: è creata da 02b (§2). Rigenerala come da §7."
-if ! mok_enrolled; then
-  warn "La chiave MOK non risulta registrata: con Secure Boot il modulo verrà rifiutato (§7)."
+  || die "Chiave personale assente in $MOK_DIR: è creata da 02b (§2). Rigenerala come da §7."
+if ! key_trusted; then
+  warn "La chiave non è registrata né come MOK né nel db: con Secure Boot il modulo verrà rifiutato (§7)."
 fi
 REAL_HOME="$(getent passwd "${SUDO_USER:-$USER}" | cut -d: -f6)"
 src="$(findmnt --mountpoint "$REAL_HOME/.cache/nvidia" -no SOURCE 2>/dev/null || true)"

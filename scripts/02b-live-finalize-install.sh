@@ -62,8 +62,8 @@ fi
 info "Stato Secure Boot: $("${MOKUTIL[@]}" --sb-state 2>&1 | head -n1)"
 # Niente pipe in grep -q: --test-key esce con 1 proprio se la chiave è già registrata (pipefail).
 test_out="$("${MOKUTIL[@]}" --test-key "$MOK_PUB" 2>&1 || true)"
-if [[ "$test_out" == *"already enrolled"* ]]; then
-  ok "Chiave MOK già registrata nel firmware"
+if [[ "$test_out" == *"already enrolled"* || "$test_out" == *"already in db"* ]]; then
+  ok "Chiave già registrata (MOK o db del firmware)"
 else
   info "Richiesta di registrazione MOK: scegli una password temporanea (servirà UNA volta, al prossimo avvio)."
   info "Usa SOLO CIFRE: MokManager legge la tastiera con il layout US."
