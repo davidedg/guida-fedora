@@ -5,7 +5,7 @@
 #   [ OK ]  come lo lasciano gli script della guida;
 #   [ERR ]  il sistema è diverso da come lo lasciano gli script: contato, uscita 1;
 #   [NOTA]  da guardare, ma non è un guasto (riavvio in sospeso, .rpmnew, unità utente…).
-# I componenti opzionali (swap su disco, gaming, virtualizzazione, font) si controllano solo
+# I componenti opzionali (swap su disco, portachiavi KeePassXC, gaming, virtualizzazione, font) si controllano solo
 # se installati; la sezione NVIDIA solo se c'è una scheda NVIDIA (sulla VM di prova no).
 # Uscita compatta: VERBOSE=1 aggiunge l'output completo dei comandi (lsblk, nvidia-smi, …).
 # Variabili: VERBOSE=1; REGION_LOCALE e TIME_LOCALE se 04 è stato lanciato con valori
@@ -178,6 +178,31 @@ for v in LC_NUMERIC LC_TIME LC_MONETARY LC_MEASUREMENT LC_PAPER LC_NAME LC_ADDRE
 done
 [ "${#bad[@]}" -eq 0 ] && ok "Formati $REGION_LOCALE, date $TIME_LOCALE" \
   || fail "Formati di sistema diversi dall'atteso per: ${bad[*]} (sudo bash scripts/04-locale.sh)"
+
+section "Portachiavi KeePassXC per Brave Origin (§5.1.1)"
+if [ ! -e "$REAL_HOME/.config/systemd/user/keepassxc-secret-service.service" ]; then
+  note "Istanza dedicata di KeePassXC non installata: sezione saltata"
+else
+  if [ -s "$REAL_HOME/.local/share/keepassxc/secret-service.kdbx" ]; then
+    ok "Database del Secret Service presente"
+  else
+    fail "Manca ~/.local/share/keepassxc/secret-service.kdbx: non aprire Brave Origin, ripristinalo da un backup (§5.1.1)"
+  fi
+  if ! pkg_installed brave-origin; then
+    note "Brave Origin non installato"
+  elif grep -qs -- '^Exec=.*--password-store=gnome-libsecret' "$REAL_HOME/.local/share/applications/brave-origin.desktop"; then
+    ok "Brave Origin usa il Secret Service"
+  else
+    fail "Brave Origin non usa ancora KeePassXC (esci, rientra e rilancia sudo bash scripts/05-base-software--keepassxc-secrets.sh)"
+  fi
+  # Nessun proprietario va bene: D-Bus avvia l'istanza dedicata alla prima richiesta.
+  ss_owner="$(runuser -u "$REAL_USER" -- env XDG_RUNTIME_DIR="/run/user/$(id -u "$REAL_USER")" \
+    busctl --user --no-legend list 2>/dev/null | awk '$1 == "org.freedesktop.secrets" && $2 != "-" {print $3}')"
+  case "$ss_owner" in
+    ""|keepassxc) ok "Secret Service: ${ss_owner:-non attivo, parte su richiesta}" ;;
+    *) fail "Il Secret Service è in mano a $ss_owner invece che a KeePassXC (§5.1.1)" ;;
+  esac
+fi
 
 section "Repository e codec (§6)"
 rpm -q rpmfusion-free-release rpmfusion-nonfree-release >/dev/null 2>&1 \

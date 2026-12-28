@@ -15,5 +15,5 @@ notes/
 __pycache__/
 *.pyc
 
-# Chiavi di cifratura esportate (es. migrazione Brave §5.1): mai nel repo
+# Chiavi di cifratura esportate (es. migrazione Brave §5.1.2): mai nel repo
 *.hex

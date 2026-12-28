@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Section 5.1: migrate the Brave profile from Windows to Brave Origin on Linux.
+# Section 5.1.2: migrate the Brave profile from Windows to Brave Origin on Linux.
 # Carries over bookmarks, history, extensions, settings and Local Storage and -- by
 # re-encrypting them -- cookies/sessions, passwords and form data, and restores the
 # open windows/tabs.

@@ -39,7 +39,9 @@ Guida personale di riferimento per un'unica macchina usata sia per **gaming** ch
 - [3. Primo Avvio: DNF, Hostname e Aggiornamento](#3-primo-avvio-dnf-hostname-e-aggiornamento)
 - [4. Impostazioni Internazionali](#4-impostazioni-internazionali)
 - [5. Software di Base](#5-software-di-base)
-  - [5.1 Migrazione del profilo Brave da Windows](#51-migrazione-del-profilo-brave-da-windows)
+  - [5.1 Brave Origin: portachiavi e profilo](#51-brave-origin-portachiavi-e-profilo)
+    - [5.1.1 KeePassXC come portachiavi di Brave Origin](#511-keepassxc-come-portachiavi-di-brave-origin)
+    - [5.1.2 Migrazione del profilo Brave da Windows](#512-migrazione-del-profilo-brave-da-windows)
 - [6. Repository e Codec Multimediali (negativo17)](#6-repository-e-codec-multimediali-negativo17)
 - [7. Secure Boot: Chiave MOK](#7-secure-boot-chiave-mok)
 - [8. Sicurezza: YubiKey, Firewall](#8-sicurezza-yubikey-firewall)
@@ -80,7 +82,7 @@ powercfg /h off
 
 **Avviare Windows dopo l'installazione.** Fedora è la prima voce nell'ordine di avvio, e il suo menu di GRUB è nascosto e non elenca Windows. Windows si avvia dal menu di avvio del firmware (sulle schede Gigabyte di solito **F12** all'accensione) scegliendo *Windows Boot Manager*, oppure cambiando l'ordine di avvio nel BIOS. Non serve integrarlo in GRUB.
 
-> **Se migri il profilo Brave da Windows (§5.1):** esporta le chiavi di cifratura di Brave *mentre sei ancora su Windows*, con [`windows/brave-export-key.ps1`](vendor/brave-win2linux/windows/brave-export-key.ps1) (vedi [windows/README.md](vendor/brave-win2linux/windows/README.md)). Cookie e password sono protetti dall'App-Bound Encryption, decifrabile solo dal servizio di Brave su quella installazione Windows. Salva i file `.hex` prodotti dove Fedora potrà leggerli (anche sulla partizione Windows stessa). In dual boot puoi anche saltare questo passo e far ricavare la chiave più tardi, offline, dalla partizione Windows montata (serve la password di login di Windows): vedi §5.1.
+> **Se migri il profilo Brave da Windows (§5.1.2):** esporta le chiavi di cifratura di Brave *mentre sei ancora su Windows*, con [`windows/brave-export-key.ps1`](vendor/brave-win2linux/windows/brave-export-key.ps1) (vedi [windows/README.md](vendor/brave-win2linux/windows/README.md)). Cookie e password sono protetti dall'App-Bound Encryption, decifrabile solo dal servizio di Brave su quella installazione Windows. Salva i file `.hex` prodotti dove Fedora potrà leggerli (anche sulla partizione Windows stessa). In dual boot puoi anche saltare questo passo e far ricavare la chiave più tardi, offline, dalla partizione Windows montata (serve la password di login di Windows): vedi §5.1.2.
 
 ### 1.2 Schema partizioni
 
@@ -354,7 +356,7 @@ sudo bash scripts/05-base-software.sh
 | btop | `btop` | Monitor delle risorse più completo: CPU, memoria, dischi, rete, processi |
 | Yakuake | `yakuake` | Terminale a discesa (F12) |
 | Kate | `kate` | Editor di testo avanzato |
-| KeePassXC | `keepassxc` | Gestore di password |
+| KeePassXC | `keepassxc` | Gestore di password; può anche fare da portachiavi per Brave (§5.1.1) |
 | Krusader | `krusader`, più `kompare`, `krename`, `plocate`, `arj`, `dpkg`, `lhasa`, `xz-lzma-compat`, `unrar` | File manager a due pannelli. I pacchetti aggiuntivi sono i programmi esterni che richiama: confronto file (Kompare), rinomina multipla (KRename), ricerca con `locate`, archivi `.arj`, `.deb`, `.lha`, `.lzma` e l'estrazione dei `.rar`. `rar` (creazione, proprietario) e `unace` non sono in Fedora e restano disabilitati. Verifica in *Settings → Configure Krusader → Dependencies* |
 | Browser | Brave Origin (default), Brave o Chrome | Dal repo ufficiale del vendor, vedi sotto |
 
@@ -366,7 +368,59 @@ Il repo `google-chrome` è uno dei repo di terze parti di Fedora che §6 disatti
 
 Script: [`scripts/05-base-software.sh`](scripts/05-base-software.sh)
 
-### 5.1 Migrazione del profilo Brave da Windows
+### 5.1 Brave Origin: portachiavi e profilo
+
+Due passi opzionali, nell'ordine: dove Brave tiene la sua chiave di cifratura (§5.1.1) e il trasferimento del profilo da Windows (§5.1.2).
+
+#### 5.1.1 KeePassXC come portachiavi di Brave Origin
+
+Opzionale. Brave cifra cookie e password con una chiave che tiene nel portachiavi della sessione, su KDE KWallet. KWallet, una volta aperto, dà i segreti a qualunque programma del tuo utente, senza dirtelo. KeePassXC può fare lo stesso lavoro con lo standard Secret Service, ma mostra **quale programma** chiede **quale segreto** e lascia decidere a te. KWallet resta in uso per il Wi-Fi e le app KDE.
+
+È una protezione contro i programmi che frugano nel portachiavi, non contro un malware capace di controllare la tua sessione.
+
+Lo script si lancia **due volte**, da un terminale nella sessione Plasma e con Brave Origin chiuso:
+
+1. La prima volta chiede la password del nuovo database, poi configura tutto:
+   ```bash
+   cd ~/Guida-Fedora && sudo bash scripts/05-base-software--keepassxc-secrets.sh
+   ```
+2. **Esci dalla sessione e rientra**, senza aprire Brave: KWallet cede il Secret Service solo al login successivo.
+3. Rilancia lo stesso comando: ora fa passare Brave Origin a KeePassXC, ed elenca i lanciatori modificati. Se Brave ha già dei dati, prima si aprono le finestre di KeePassXC per sbloccare il database e consentire l'accesso.
+   ```bash
+   cd ~/Guida-Fedora && sudo bash scripts/05-base-software--keepassxc-secrets.sh
+   ```
+
+Se il Secret Service è già libero, la prima esecuzione fa tutto e lo dice.
+
+**Cosa prepara:**
+
+| Cosa | Dettagli |
+|---|---|
+| Database | `~/.local/share/keepassxc/secret-service.kdbx`, creato solo se non esiste e già esposto al Secret Service. La password la chiede `keepassxc-cli` nel terminale; la dicitura «optional» è sua: non lasciarla vuota |
+| Istanza dedicata di KeePassXC | Separata da quella che usi per le tue password, che può restare chiusa o avere altri database aperti. Parte da sola quando un programma chiede un segreto, poi si riduce nell'area di notifica (icona scura); chiudere la finestra non la termina |
+| KWallet | Smette di offrire il Secret Service (`apiEnabled=false` in `kwalletrc`) |
+| Brave Origin | I lanciatori del menu, e quelli delle web app già installate, usano `--password-store=gnome-libsecret` e `--disable-features=DbusSecretPortal`. Senza la seconda opzione Brave interroga anche KWallet e le schede possono restare appese |
+| Regole KWin | Le richieste di KeePassXC (di tutte le istanze) e di PolKit stanno sempre in primo piano. Per non averle: `sudo KWIN_RULES=off bash scripts/…` |
+
+Se Brave ha già cookie e password, lo script porta la sua chiave da KWallet a KeePassXC, così resti connesso ai siti. Se non la trova, o se trova dati che non si possono trasferire, si ferma prima di toccare Brave.
+
+**Uso quotidiano.** Al primo avvio di Brave si apre *Unlock Database*, poi *Access Request* con il nome del programma: controlla che sia Brave e consenti. L'autorizzazione vale finché Brave resta aperto.
+
+> **Non annullare queste finestre mentre Brave aspetta.** Se la richiesta viene rifiutata, o KeePassXC viene chiuso con *Quit* in quel momento, Brave considera persa la chiave e **cancella i cookie**. Se non vuoi sbloccare, lascia la finestra dov'è e chiudi prima Brave.
+
+**Da sapere:**
+
+- **Fai un backup del database e non dimenticarne la password**: senza, cookie e password salvate in Brave sono persi.
+- **Apri Brave dal menu.** Lanciato da terminale non ha le opzioni e cerca la chiave in KWallet. Dopo aver installato una web app da Brave, rilancia lo script.
+- **Controlla dove scrivi.** Il dialogo resta in primo piano anche quando un'altra finestra prende il focus: prima di digitare la password, verifica che il cursore sia nel suo campo.
+- **Il Secret Service vale per tutte le app che lo usano**, non solo per Brave. I segreti che avevano salvato in KWallet per questa via non vengono trasferiti.
+- **Le regole KWin riconoscono i titoli in inglese**: con Plasma o KeePassXC in un'altra lingua vanno adattate in *System Settings → Window Management → Window Rules*.
+
+Quando hai verificato che i siti ti riconoscono ancora, puoi eliminare da KWallet la cartella `Brave Keys` con `kwalletmanager`: finché resta lì, la chiave è leggibile anche senza passare da KeePassXC.
+
+Script: [`scripts/05-base-software--keepassxc-secrets.sh`](scripts/05-base-software--keepassxc-secrets.sh)
+
+#### 5.1.2 Migrazione del profilo Brave da Windows
 
 Opzionale, solo se vieni da Brave su Windows e vuoi ritrovare lo stesso browser: porta su
 Brave Origin l'intero profilo — segnalibri, cronologia, estensioni, impostazioni, Local
@@ -377,7 +431,8 @@ riprende la sessione: «Continua da dove avevi interrotto» è il suo comportame
 Il nodo sono i segreti cifrati. Dalla v20 Brave su Windows usa l'**App-Bound Encryption**
 (`v20`, AES-256-GCM; i dati più vecchi usano DPAPI, `v10`), con una chiave che solo il servizio
 di elevazione di Brave, su quella installazione Windows, sa decifrare. Su Linux Brave Origin usa
-un altro schema (`v11`, AES-128-CBC con una chiave nel portachiavi KWallet). La migrazione
+un altro schema (`v11`, AES-128-CBC con una chiave nel portachiavi: KWallet, o KeePassXC se hai
+fatto la [§5.1.1](#511-keepassxc-come-portachiavi-di-brave-origin)). La migrazione
 quindi copia il profilo, decifra i segreti con la chiave di Windows e li ricifra nel formato di
 Brave Origin. La chiave di Windows la ottieni in due modi: esportandola **su Windows** finché il
 PC è in uso, oppure ricavandola **offline** dalla partizione Windows montata (dual boot), senza
@@ -400,12 +455,11 @@ avviare Windows.
    `…/Users/<nome>/AppData/Local/BraveSoftware/Brave-Browser/User Data`.
 
 **Procedura guidata (consigliata).** Nella sessione Plasma, da terminale e **come utente normale,
-senza `sudo`** (allo strumento serve il tuo portachiavi KWallet via D-Bus — è l'**unica eccezione**
-alla regola «script con `sudo bash`» della guida):
+senza `sudo`** (allo strumento serve il tuo portachiavi via D-Bus):
 
 ```bash
-sudo dnf install python3-cryptography python3-dbus kdialog
-python3 scripts/05-base-software--brave-migrate.py
+sudo dnf install python3-cryptography python3-dbus python3-secretstorage kdialog
+cd ~/Guida-Fedora && python3 scripts/05-base-software--brave-migrate.py
 ```
 
 > Il migratore è un progetto a sé, incluso nella guida come **submodule** in
@@ -447,8 +501,13 @@ python3 scripts/05-base-software--brave-migrate.py
 Variabili: `BRAVE_SRC` (la cartella `User Data` di Windows o direttamente il profilo), `BRAVE_KEY`
 (il file della chiave App-Bound, per i segreti v20, il caso normale), `BRAVE_DPAPI_KEY` (solo se
 restano segreti v10), `BRAVE_PROFILE` (default `Default`), `BRAVE_DEST` (default
-`~/.config/BraveSoftware/Brave-Origin`). Con `--list` stampa solo ciò che troverebbe — profili
+`~/.config/BraveSoftware/Brave-Origin`), `BRAVE_KEYRING` (vedi sotto). Con `--list` stampa solo ciò che troverebbe — profili
 Windows, destinazioni e abbinamenti — senza migrare nulla.
+
+La chiave di Brave Origin viene cercata sia in KWallet sia nel Secret Service (KeePassXC: sblocca il
+database e consenti l'accesso quando lo chiede) e provata sui dati che Brave Origin ha già. Se i due
+portachiavi hanno chiavi diverse e non c'è modo di capire quale sia quella giusta, lo strumento si
+ferma: indicala con `BRAVE_KEYRING=kwallet` o `BRAVE_KEYRING=secretservice`.
 
 Lo strumento salta le cache, consolida il database dei cookie nel percorso che Brave Origin legge
 davvero e ricifra cookie, password e dati dei moduli. Se scegli un **profilo esistente** come
@@ -1354,7 +1413,7 @@ Lo script legge e basta, non modifica nulla. Per ogni controllo stampa una riga:
 - `[ERR ]`: il sistema è diverso da così. Lo script conta gli errori e, se ce n'è almeno uno, esce con codice 1;
 - `[NOTA]`: da guardare, ma non è un guasto: riavvio in sospeso dopo un aggiornamento, file `.rpmnew`/`.rpmsave` in `/etc`, unità utente fallite, avvisi di `virt-host-validate`.
 
-I componenti opzionali (swap su disco §2.4, font §16.0.2, gaming §50, virtualizzazione §14) si controllano solo se installati. La sezione NVIDIA si salta se non c'è una scheda NVIDIA, per esempio in una VM di prova. Con `sudo VERBOSE=1 bash scripts/99-verify.sh` lo script stampa anche l'output completo di `lsblk`, `snapper ls`, `nvidia-smi`, `dkms status` e `virt-host-validate`.
+I componenti opzionali (swap su disco §2.4, KeePassXC come portachiavi §5.1.1, font §16.0.2, gaming §50, virtualizzazione §14) si controllano solo se installati. La sezione NVIDIA si salta se non c'è una scheda NVIDIA, per esempio in una VM di prova. Con `sudo VERBOSE=1 bash scripts/99-verify.sh` lo script stampa anche l'output completo di `lsblk`, `snapper ls`, `nvidia-smi`, `dkms status` e `virt-host-validate`.
 
 La tabella elenca i comandi per ripetere a mano ogni controllo:
 
@@ -1371,6 +1430,7 @@ La tabella elenca i comandi per ripetere a mano ogni controllo:
 | SELinux | `getenforce`, `getsebool domain_kernel_load_modules` | `Enforcing`, `on` (§11) |
 | inotify | `sysctl fs.inotify.max_user_instances` | `256` (§3) |
 | Orologio | `timedatectl` | `RTC in local TZ: no`: orologio hardware in UTC, come Windows (§1.1) |
+| Portachiavi di Brave | `grep -- --password-store ~/.local/share/applications/brave-origin.desktop`, `busctl --user status org.freedesktop.secrets` | solo se hai fatto §5.1.1: opzioni presenti, database esistente, e il Secret Service (se attivo) in mano a `keepassxc` |
 | Formati regionali | `localectl status` | `LANG` inglese, `LC_TIME` = `en_GB.UTF-8`, `LC_MONETARY`, `LC_PAPER`, ecc. = `it_IT.UTF-8` (§4) |
 | Repository | `fedora-third-party query`, `rpm -q rpmfusion-free-release` | repo di terze parti disattivati, RPM Fusion assente, `excludepkgs` su `fedora-multimedia` (§6) |
 | COPR | `grep -r includepkgs /etc/dnf/repos.override.d` | una riga `includepkgs` per ogni COPR attivo (§6) |
