@@ -1382,7 +1382,7 @@ Devono restare solo la CA di Fedora (`CN=fedoraca`), che shim aggiunge da solo, 
 > `mokutil` rifiuta di importare una chiave che è già nel `db`, quindi va prima tolta da lì. La procedura è ricavata dal comportamento di `mokutil`, **non provata**:
 >
 > 1. nel BIOS, *Key Management* → **Restore Factory Keys**, che riporta il `db` alle sole chiavi di fabbrica;
-> 2. avvia il kernel **Fedora** da GRUB: CachyOS non parte, e senza driver NVIDIA il desktop usa simpledrm ([§10](#s10));
+> 2. avvia il kernel **Fedora** da GRUB: CachyOS non parte, e senza driver NVIDIA il desktop usa simpledrm ([dettagli della §10](#s10-dettagli));
 > 3. rimetti in coda la MOK con `sudo mokutil --import /var/lib/dkms/mok.pub`, riavvia e scegli *Enroll MOK*;
 > 4. se vuoi tornare al COPR ufficiale: `sudo CACHY_PLATFORM=0 bash scripts/11-cachyos-kernel.sh` ([§11.A](#s11-a)).
 
@@ -1608,7 +1608,13 @@ Script: [`scripts/09-btrfs-snapper.sh`](scripts/09-btrfs-snapper.sh)
 
 ## 10. Driver GPU NVIDIA (RTX 5080)&nbsp;[↑](#indice)
 
-La RTX 5080 (Blackwell) funziona solo con il modulo kernel **open**. Il driver arriva da negativo17 ([§6](#s6)) come normali pacchetti RPM e si aggiorna con `dnf`, con gli snapshot Snapper prima e dopo ([§9](#s9)). **Mai** il `.run` di NVIDIA né `akmod-nvidia` (escluso dal repo, [§6](#s6)).
+Il driver arriva da negativo17 come normali pacchetti RPM, con il modulo kernel **open**, l'unico che funziona con la RTX 5080 (Blackwell). **Mai** il `.run` di NVIDIA né `akmod-nvidia`.
+
+Prima servono:
+
+- i subvolumi della home ([§2.5](#s2-5)): dal primo login con il driver `~/.cache/nvidia` si riempie, e `02d` non la tocca più;
+- il riavvio di [§3](#s3), così è in esecuzione l'ultimo kernel installato;
+- il repo negativo17 ([§6](#s6)) e la chiave personale registrata ([§7](#s7)).
 
 ```bash
 sudo bash scripts/10-nvidia-driver.sh && sudo reboot
@@ -1621,22 +1627,76 @@ nvidia-smi
 vainfo        # "VA-API NVDEC driver" e l'elenco dei profili (H.264, HEVC, AV1…)
 ```
 
-Lo script controlla prima il repo ([§6](#s6)), la chiave personale ([§7](#s7)) e che sia in esecuzione l'ultimo kernel installato (il riavvio di [§3](#s3): dkms porta gli header solo per quello). Segnala anche se `~/.cache/nvidia` non è ancora il subvolume `nvcache`: va creato con [§2.5](#s2-5) **prima** di questo script, perché dal primo login con il driver la cartella si riempie e `02d` non la tocca più ([§1.4](#s1-4)). Poi installa:
+**Dopo ogni aggiornamento del driver riavvia** (dnf5 lo suggerisce): modulo e librerie devono avere la stessa versione, altrimenti giochi e Steam non partono.
 
-- `dkms-nvidia`: solo il modulo open. DKMS lo compila e lo firma con la chiave personale, anche per ogni kernel futuro. Una build fallita non ferma dnf, quindi lo script verifica per ogni kernel che il modulo ci sia, sia open e firmato, e lo compila se manca.
-- `nvidia-driver`, `nvidia-settings` e `nvidia-driver-cuda` (`nvidia-smi`, CUDA, NVENC).
-- `nvidia-driver-libs.i686`: le librerie a 32 bit per Steam ([§50.0.1](#s50-0-1)), che nessun altro pacchetto installa.
-- `libva-nvidia-driver` (dal repo Fedora) e `libva-utils`: VA-API sopra NVDEC, per la decodifica hardware nei browser. Se `vainfo` non trova il driver ma `LIBVA_DRIVER_NAME=nvidia vainfo` funziona, imposta quella variabile per la sessione.
+<details id="s10-dettagli">
+<summary><b>Dettagli</b>: cosa controlla e installa lo script, cosa fa <code>nvidia-kmod-common</code>, aggiornamenti più rapidi, sospensione, modulo che non si carica, browser senza decodifica hardware</summary>
+<dl><dd>
 
-Il resto lo fa `nvidia-kmod-common`, senza configurazione a mano: blacklist di `nouveau` e `nova-core` (anche sulla riga di comando del kernel), modeset attivo, moduli fuori dall'initramfs (niente `dracut -f`), `nvidia-persistenced` avviato da udev e salvataggio della memoria video in sospensione.
+<details open>
+<summary>Cosa controlla e installa lo script</summary>
 
-**Aggiornamenti più rapidi.** A ogni aggiornamento di `dkms-nvidia` DKMS ricompila il modulo per tutti i kernel con gli header installati (circa 45 secondi l'uno): serve, perché è il file che viene caricato dal disco. Di default rigenera anche gli initramfs di tutti i kernel, due volte, e con molti kernel sono minuti sprecati: il driver non sta nell'initramfs. Lo script lo disattiva solo per il modulo `nvidia`, con `/etc/dkms/framework.conf.d/95-nvidia-no-dracut.conf`: gli altri moduli DKMS (es. ZFS, VMware, VirtualBox) mantengono il comportamento predefinito, e ogni kernel nuovo crea comunque il proprio initramfs. Per ridurre il resto del tempo, rimuovi i kernel che non usi più.
+> Controlla il repo, la chiave personale e che sia in esecuzione l'ultimo kernel installato (dkms porta gli header solo per quello). Segnala anche se `~/.cache/nvidia` non è ancora il subvolume `nvcache` ([§1.4](#s1-4)). Poi installa:
+>
+> - `dkms-nvidia`: solo il modulo open. DKMS lo compila e lo firma con la chiave personale, anche per ogni kernel futuro. Una build fallita non ferma dnf, quindi lo script verifica per ogni kernel che il modulo ci sia, sia open e firmato, e lo compila se manca.
+> - `nvidia-driver`, `nvidia-settings` e `nvidia-driver-cuda` (`nvidia-smi`, CUDA, NVENC).
+> - `nvidia-driver-libs.i686`: le librerie a 32 bit per Steam ([§50.0.1](#s50-0-1)), che nessun altro pacchetto installa.
+> - `libva-nvidia-driver` (dal repo Fedora) e `libva-utils`: VA-API sopra NVDEC, per la decodifica hardware nei browser.
 
-**Sospensione.** Non c'è nulla da abilitare: le unità `nvidia-suspend`/`nvidia-resume` delle guide più vecchie non esistono più. Prima di sospendere, il modulo salva la memoria video in un file temporaneo in `/var/tmp` (subvolume `tmp`, fuori dagli snapshot): servono fino a circa 17 GB liberi. Solo sospensione in RAM, niente ibernazione ([§11](#s11)). Da provare una volta con un gioco aperto: `systemctl suspend`, poi `journalctl -b -k | grep -i nvrm` non deve mostrare errori.
+</details>
 
-**Dopo un aggiornamento del driver riavvia** (dnf5 lo suggerisce): modulo e librerie devono avere la stessa versione, altrimenti giochi e Steam non partono.
+<details open>
+<summary>Cosa fa da solo <code>nvidia-kmod-common</code></summary>
 
-**Se il modulo non si carica** (build fallita, oppure `Key was rejected by service`: chiave personale non registrata, [§7](#s7), oppure solo nel `db` con un kernel CachyOS senza patch, [§11.B](#s11-b)), il desktop parte comunque con `simpledrm` e il rendering software di Mesa: un solo schermo, senza accelerazione, abbastanza per riparare. Per questo `nvidia-boot-update` toglie `nomodeset` dalla riga di comando. nouveau non è un'alternativa: è in blacklist. Per tornare a un sistema funzionante: il kernel Fedora stock da GRUB (DKMS compila anche per lui) o lo snapshot precedente all'aggiornamento ([§9](#s9)).
+> Senza configurazione a mano: blacklist di `nouveau` e `nova-core` (anche sulla riga di comando del kernel), modeset attivo, moduli fuori dall'initramfs (niente `dracut -f`), `nvidia-persistenced` avviato da udev e salvataggio della memoria video in sospensione.
+
+</details>
+
+<details open>
+<summary>Aggiornamenti più rapidi</summary>
+
+> A ogni aggiornamento di `dkms-nvidia` DKMS ricompila il modulo per tutti i kernel con gli header installati (circa 45 secondi l'uno): serve, perché è il file che viene caricato dal disco. Per ridurre questo tempo, rimuovi i kernel che non usi più.
+>
+> Di default rigenera anche gli initramfs di tutti i kernel, due volte, e con molti kernel sono minuti sprecati: il driver non sta nell'initramfs. Lo script lo disattiva solo per il modulo `nvidia`, con `/etc/dkms/framework.conf.d/95-nvidia-no-dracut.conf`: gli altri moduli DKMS (es. ZFS, VMware, VirtualBox) mantengono il comportamento predefinito, e ogni kernel nuovo crea comunque il proprio initramfs.
+>
+> Gli aggiornamenti arrivano con `dnf`, con gli snapshot Snapper prima e dopo ([§9](#s9)).
+
+</details>
+
+<details open>
+<summary>Sospensione</summary>
+
+> Non c'è nulla da abilitare: le unità `nvidia-suspend`/`nvidia-resume` delle guide più vecchie non esistono più. Prima di sospendere, il modulo salva la memoria video in un file temporaneo in `/var/tmp` (subvolume `tmp`, fuori dagli snapshot): servono fino a circa 17 GB liberi. Solo sospensione in RAM, niente ibernazione ([§11.5](#s11-5)).
+>
+> Da provare una volta con un gioco aperto: `systemctl suspend`, poi `journalctl -b -k | grep -i nvrm` non deve mostrare errori.
+
+</details>
+
+<details open>
+<summary><b>Problema:</b> se il modulo non si carica</summary>
+
+> Il desktop parte comunque con `simpledrm` e il rendering software di Mesa: un solo schermo, senza accelerazione, abbastanza per riparare. Per questo `nvidia-boot-update` toglie `nomodeset` dalla riga di comando. nouveau non è un'alternativa: è in blacklist.
+>
+> Le cause possibili:
+>
+> - la build del modulo è fallita;
+> - `Key was rejected by service`: la chiave personale non è registrata ([§7](#s7)), oppure è solo nel `db` con un kernel CachyOS senza patch ([§11.B](#s11-b)).
+>
+> Per tornare a un sistema funzionante: il kernel Fedora stock da GRUB (DKMS compila anche per lui) o lo snapshot precedente all'aggiornamento ([§9](#s9)).
+
+</details>
+
+<details open>
+<summary><b>Problema:</b> se <code>vainfo</code> non trova il driver</summary>
+
+> Se invece `LIBVA_DRIVER_NAME=nvidia vainfo` funziona, imposta quella variabile per la sessione.
+
+</details>
+
+<sub>*[ritorna ad inizio sezione](#s10-dettagli)*</sub>
+
+</dd></dl>
+</details>
 
 Script: [`scripts/10-nvidia-driver.sh`](scripts/10-nvidia-driver.sh)
 
@@ -1654,9 +1714,9 @@ Il kernel CachyOS arriva da un COPR e affianca quello Fedora, che resta come ris
 | Giochi con EAC v2 ([§51](#s51)) | no | sì, avviando il kernel OGC |
 | Chi lo pubblica | CachyOS | l'autore di questa guida, dagli stessi sorgenti più una patch |
 
-**In breve: [§11.A](#s11-a), a meno che tu non voglia giocare a titoli con EAC v2 come Fortnite.** La differenza è solo nella chiave usata per i moduli: configurazione e prestazioni sono le stesse. [§11.B](#s11-b) è provvisoria: quando la patch entrerà nel kernel CachyOS resterà una sola procedura.
+**In breve: [§11.A](#s11-a), a meno che tu non voglia giocare a titoli con EAC v2 come Fortnite.** Configurazione e prestazioni sono le stesse: cambia solo la chiave usata per i moduli.
 
-Prerequisiti di entrambe: chiave personale registrata ([§7](#s7)) e driver NVIDIA installato ([§10](#s10)). Lo script è lo stesso, tiene attivo un COPR alla volta e fa tutto da solo: resta da fare solo il riavvio.
+Prima servono la chiave personale registrata ([§7](#s7)) e il driver NVIDIA installato ([§10](#s10)). Lo script è lo stesso, tiene attivo un COPR alla volta e fa tutto da solo: resta da fare solo il riavvio.
 
 <a id="s11-a"></a>
 
@@ -1666,33 +1726,72 @@ Prerequisiti di entrambe: chiave personale registrata ([§7](#s7)) e driver NVID
 sudo bash scripts/11-cachyos-kernel.sh && sudo reboot
 ```
 
-Usa il COPR [`bieszczaders/kernel-cachyos`](https://copr.fedorainfracloud.org/coprs/bieszczaders/kernel-cachyos/). Dal luglio 2025 quel kernel ha le opzioni IMA che gli permettono di caricare moduli firmati con una MOK, quindi il driver NVIDIA DKMS funziona ([copr-linux-cachyos#46](https://github.com/CachyOS/copr-linux-cachyos/issues/46)). Se la chiave è solo nel `db` lo script si ferma e rimanda a [§11.B](#s11-b): il kernel partirebbe, ma senza driver NVIDIA.
+Usa il COPR [`bieszczaders/kernel-cachyos`](https://copr.fedorainfracloud.org/coprs/bieszczaders/kernel-cachyos/). Se la chiave è solo nel `db` lo script si ferma e rimanda a [§11.B](#s11-b): il kernel partirebbe, ma senza driver NVIDIA.
+
+<details>
+<summary>Perché con la MOK il driver NVIDIA funziona</summary>
+
+> Dal luglio 2025 quel kernel ha le opzioni IMA che gli permettono di caricare moduli firmati con una MOK, quindi il driver NVIDIA DKMS funziona ([copr-linux-cachyos#46](https://github.com/CachyOS/copr-linux-cachyos/issues/46)).
+
+</details>
 
 <a id="s11-b"></a>
 
 ### 11.B Chiave nel db: COPR con la patch&nbsp;[↑](#indice)
 
+Solo se hai spostato la chiave nel `db` per i giochi con EAC v2:
+
 ```bash
 sudo CACHY_PLATFORM=1 bash scripts/11-cachyos-kernel.sh && sudo reboot
 ```
 
-**Perché serve.** Il kernel mette le chiavi del `db` in un portachiavi separato (*platform keyring*), che quello di Linus e quello CachyOS non consultano per i moduli: il driver NVIDIA viene rifiutato con `Loading of module with unavailable key is rejected`. Fedora ha da anni una patch che aggiunge quel controllo. Il COPR [`davidedg/kernel-cachyos-platform-keyring`](https://copr.fedorainfracloud.org/coprs/davidedg/kernel-cachyos-platform-keyring/) ricompila il kernel CachyOS con la sola patch di Fedora, e i suoi pacchetti hanno `platform` nella versione. La richiesta di includerla è aperta: [copr-linux-cachyos#101](https://github.com/CachyOS/copr-linux-cachyos/issues/101).
+Usa il COPR personale [`davidedg/kernel-cachyos-platform-keyring`](https://copr.fedorainfracloud.org/coprs/davidedg/kernel-cachyos-platform-keyring/): il kernel CachyOS con la sola patch di Fedora che accetta le chiavi del `db`. Rilanciato senza variabile, lo script resta sul COPR già attivo.
 
-**Cosa comporta:**
+<details id="s11-b-dettagli">
+<summary><b>Dettagli</b>: perché serve la patch, cosa comporta, kernel ufficiali rimasti, quando la patch arriverà in CachyOS</summary>
+<dl><dd>
 
-- Il kernel accetta moduli firmati con **qualunque** chiave del `db`, comprese quelle Microsoft: è lo stesso comportamento del kernel Fedora.
-- È un COPR personale. Un'[automazione](https://github.com/davidedg/copr-linux-cachyos/tree/autobuild) controlla ogni tre ore se CachyOS ha pubblicato un kernel nuovo e lo ricompila: gli aggiornamenti arrivano qualche ora dopo quelli ufficiali. Se smettono di arrivare, guarda le [esecuzioni](https://github.com/davidedg/copr-linux-cachyos/actions).
-- Rilanciato senza variabile, lo script resta sul COPR già attivo.
+<details open>
+<summary>Perché serve la patch</summary>
 
-**Kernel ufficiali rimasti.** Se arrivi da [§11.A](#s11-a), quelli già installati non hanno la patch: tolta la MOK si avviano senza driver NVIDIA. Lo script li elenca con il comando per rimuoverli. Fallo dopo aver provato il kernel nuovo.
+> Il kernel mette le chiavi del `db` in un portachiavi separato (*platform keyring*), che quello di Linus e quello CachyOS non consultano per i moduli: il driver NVIDIA viene rifiutato con `Loading of module with unavailable key is rejected`. Fedora ha da anni una patch che aggiunge quel controllo.
+>
+> Il COPR ricompila il kernel CachyOS con quella patch, e i suoi pacchetti hanno `platform` nella versione. La richiesta di includerla è aperta: [copr-linux-cachyos#101](https://github.com/CachyOS/copr-linux-cachyos/issues/101).
 
-**Quando la patch arriverà in CachyOS** si torna al COPR ufficiale, anche con la chiave nel `db`; lo script andrà aggiornato, perché oggi in quel caso si ferma. A parità di versione quello con la patch risulta più recente per dnf, quindi il passaggio avviene alla versione successiva.
+</details>
+
+<details open>
+<summary>Cosa comporta</summary>
+
+> - Il kernel accetta moduli firmati con **qualunque** chiave del `db`, comprese quelle Microsoft: è lo stesso comportamento del kernel Fedora.
+> - È un COPR personale. Un'[automazione](https://github.com/davidedg/copr-linux-cachyos/tree/autobuild) controlla ogni tre ore se CachyOS ha pubblicato un kernel nuovo e lo ricompila: gli aggiornamenti arrivano qualche ora dopo quelli ufficiali. Se smettono di arrivare, guarda le [esecuzioni](https://github.com/davidedg/copr-linux-cachyos/actions).
+
+</details>
+
+<details open>
+<summary>Kernel ufficiali rimasti</summary>
+
+> Se arrivi da [§11.A](#s11-a), quelli già installati non hanno la patch: tolta la MOK si avviano senza driver NVIDIA. Lo script li elenca con il comando per rimuoverli. Fallo dopo aver provato il kernel nuovo.
+
+</details>
+
+<details open>
+<summary>Quando la patch arriverà in CachyOS</summary>
+
+> Questa procedura è provvisoria: quando la patch entrerà nel kernel CachyOS ne resterà una sola. Si torna al COPR ufficiale, anche con la chiave nel `db`; lo script andrà aggiornato, perché oggi in quel caso si ferma. A parità di versione quello con la patch risulta più recente per dnf, quindi il passaggio avviene alla versione successiva.
+
+</details>
+
+<sub>*[ritorna ad inizio sezione](#s11-b-dettagli)*</sub>
+
+</dd></dl>
+</details>
 
 <a id="s11-1"></a>
 
 ### 11.1 Cosa fa lo script&nbsp;[↑](#indice)
 
-Dopo il riavvio:
+Ogni verifica stampa `[ OK ]` o `[WARN]`, e la checklist di [§99](#s99) le ripete. Dopo il riavvio controlla:
 
 ```bash
 uname -r                              # deve contenere "cachyos" (e "platform" con §11.B)
@@ -1700,62 +1799,123 @@ cat /sys/kernel/security/lockdown     # atteso: none [integrity] confidentiality
 cat /sys/module/zswap/parameters/enabled   # atteso: N
 ```
 
-In ordine:
+<details>
+<summary>I passi dello script, in ordine</summary>
 
-1. controlla dov'è registrata la chiave e se il COPR scelto è quello adatto;
-2. installa `sbsigntools` e converte il certificato in PEM (`/var/lib/dkms/mok.pem`): `sbsign` non legge il DER di `mok.pub`;
-3. installa l'hook di firma in `/etc/kernel/postinst.d/`, **prima** del kernel: così è la stessa transazione dnf a firmarlo;
-4. disattiva l'altro COPR, abilita quello scelto, lo limita ai pacchetti `kernel-cachyos*` ([§6](#s6)) e installa `kernel-cachyos` e `kernel-cachyos-devel-matched`;
-5. verifica la firma di ogni kernel CachyOS e attiva il booleano SELinux `domain_kernel_load_modules`, richiesto dal kernel CachyOS;
-6. verifica il modulo NVIDIA per ogni kernel CachyOS (compilato, open, firmato) e lo compila se manca;
-7. rende predefinito l'ultimo kernel CachyOS, anche dopo gli aggiornamenti futuri ([§11.4](#s11-4));
-8. aggiunge `lockdown=integrity` e `zswap.enabled=0` alla riga di comando di tutti i kernel, presenti e futuri ([§11.5](#s11-5), [§11.6](#s11-6)).
+> 1. Controlla dov'è registrata la chiave e se il COPR scelto è quello adatto.
+> 2. Installa `sbsigntools` e converte il certificato in PEM (`/var/lib/dkms/mok.pem`): `sbsign` non legge il DER di `mok.pub`.
+> 3. Installa l'hook di firma in `/etc/kernel/postinst.d/`, **prima** del kernel: così è la stessa transazione dnf a firmarlo.
+> 4. Disattiva l'altro COPR, abilita quello scelto, lo limita ai pacchetti `kernel-cachyos*` ([§6](#s6)) e installa `kernel-cachyos` e `kernel-cachyos-devel-matched`.
+> 5. Verifica la firma di ogni kernel CachyOS e attiva il booleano SELinux `domain_kernel_load_modules`, richiesto dal kernel CachyOS.
+> 6. Verifica il modulo NVIDIA per ogni kernel CachyOS (compilato, open, firmato) e lo compila se manca.
+> 7. Rende predefinito l'ultimo kernel CachyOS, anche dopo gli aggiornamenti futuri ([§11.4](#s11-4)).
+> 8. Aggiunge `lockdown=integrity` e `zswap.enabled=0` alla riga di comando di tutti i kernel, presenti e futuri ([§11.5](#s11-5), [§11.6](#s11-6)).
 
-Ogni verifica stampa `[ OK ]` o `[WARN]`; la checklist di [§99](#s99) le ripete.
+</details>
 
 <a id="s11-2"></a>
 
 ### 11.2 Firma del kernel&nbsp;[↑](#indice)
 
-Il kernel CachyOS dei COPR **non è firmato**: con Secure Boot attivo shim lo rifiuta (`bad shim signature`). Lo script lo firma con la stessa chiave dei moduli NVIDIA ([§7](#s7)) e installa un hook, [`configs/kernel/00-sign-kernel.sh`](configs/kernel/00-sign-kernel.sh), che firma anche ogni aggiornamento:
+Il kernel CachyOS dei COPR **non è firmato**: con Secure Boot attivo shim lo rifiuta (`bad shim signature`). Lo script lo firma con la chiave personale e installa un hook, [`configs/kernel/00-sign-kernel.sh`](configs/kernel/00-sign-kernel.sh), che firma anche ogni aggiornamento.
 
-- A ogni installazione o aggiornamento di un kernel, `kernel-install` (tramite `95-kernel-hooks.install`) lancia gli script in `/etc/kernel/postinst.d/` con versione e percorso di `/boot/vmlinuz-<versione>`, dopo che l'immagine è stata copiata in `/boot`.
-- Firma **solo i kernel senza alcuna firma**. I kernel Fedora (firmati dalla CA Fedora) non vengono toccati: il fallback stock resta identico al pacchetto, e un errore dell'hook non può rompere entrambi i kernel.
-- Firma su un file temporaneo, lo sostituisce all'originale solo se non è vuoto, poi riverifica. È idempotente: rilanciarlo su un kernel già firmato non fa nulla.
-- `dnf` **ignora** il codice di uscita dell'hook (una firma fallita non blocca l'aggiornamento). Ogni esito va quindi nel journal: dopo un aggiornamento del kernel CachyOS controlla `journalctl -t sign-kernel-mok`, oppure verifica con `sudo sbverify --cert /var/lib/dkms/mok.pem /boot/vmlinuz-<versione>` (atteso: `Signature verification OK`). Firma a mano: `sudo /etc/kernel/postinst.d/00-sign-kernel.sh <versione> /boot/vmlinuz-<versione>`.
+`dnf` **ignora** gli errori dell'hook: una firma fallita non blocca l'aggiornamento. Dopo un aggiornamento del kernel CachyOS controlla l'esito:
+
+```bash
+journalctl -t sign-kernel-mok
+sudo sbverify --cert /var/lib/dkms/mok.pem /boot/vmlinuz-<versione>    # atteso: Signature verification OK
+```
+
+<details>
+<summary>Come lavora l'hook</summary>
+
+> - A ogni installazione o aggiornamento di un kernel, `kernel-install` (tramite `95-kernel-hooks.install`) lancia gli script in `/etc/kernel/postinst.d/` con versione e percorso di `/boot/vmlinuz-<versione>`, dopo che l'immagine è stata copiata in `/boot`.
+> - Firma **solo i kernel senza alcuna firma**. I kernel Fedora (firmati dalla CA Fedora) non vengono toccati: il fallback stock resta identico al pacchetto, e un errore dell'hook non può rompere entrambi i kernel.
+> - Firma su un file temporaneo, lo sostituisce all'originale solo se non è vuoto, poi riverifica. È idempotente: rilanciarlo su un kernel già firmato non fa nulla.
+
+</details>
+
+<details>
+<summary><b>Problema:</b> se un kernel è rimasto senza firma</summary>
+
+> Si firma a mano con `sudo /etc/kernel/postinst.d/00-sign-kernel.sh <versione> /boot/vmlinuz-<versione>`.
+
+</details>
 
 <a id="s11-3"></a>
 
 ### 11.3 Modulo NVIDIA&nbsp;[↑](#indice)
 
-DKMS lo compila e lo firma per ogni kernel CachyOS, prendendo gli header da `kernel-cachyos-devel-matched`. Il plugin DKMS può girare prima che gli header siano installati nella stessa transazione, quindi lo script verifica il modulo per ogni kernel CachyOS e lo compila se manca. Il COPR compila con GCC e senza LTO (`CONFIG_CC_IS_GCC=y`, `CONFIG_LTO_NONE=y`), lo stesso compilatore che usa DKMS: lo script avvisa se un giorno passasse a clang (`grep CC_IS_CLANG /usr/src/kernels/*cachyos*/.config`).
+DKMS lo compila e lo firma per ogni kernel CachyOS: non c'è nulla da fare.
+
+<details>
+<summary>Header e compilatore</summary>
+
+> Gli header arrivano da `kernel-cachyos-devel-matched`. Il plugin DKMS può girare prima che siano installati nella stessa transazione, quindi lo script verifica il modulo per ogni kernel CachyOS e lo compila se manca.
+>
+> Il COPR compila con GCC e senza LTO (`CONFIG_CC_IS_GCC=y`, `CONFIG_LTO_NONE=y`), lo stesso compilatore che usa DKMS: lo script avvisa se un giorno passasse a clang (`grep CC_IS_CLANG /usr/src/kernels/*cachyos*/.config`).
+
+</details>
 
 <a id="s11-4"></a>
 
 ### 11.4 Kernel predefinito e di riserva&nbsp;[↑](#indice)
 
-Fedora rende predefinito il kernel aggiornato più di recente da dnf: con due famiglie di kernel installate, dopo un aggiornamento del kernel stock partirebbe quello. Lo script applica la soluzione indicata nel [README del COPR](https://github.com/CachyOS/copr-linux-cachyos#default-kernel): un'azione DNF5 (`/etc/dnf/libdnf5-plugins/actions.d/cachy-default.actions`) che, dopo ogni transazione su pacchetti `kernel*`, rende predefinito l'ultimo kernel CachyOS. Con [§11.B](#s11-b) conta solo l'ultimo kernel con la patch. Lo imposta anche subito, quindi non serve un primo avvio di prova. Verifica: `sudo grubby --default-kernel`.
+Il predefinito è sempre l'ultimo kernel CachyOS, anche dopo gli aggiornamenti: `sudo grubby --default-kernel`.
 
-**Non rimuovere il kernel Fedora stock**: è il fallback. Se un kernel CachyOS non parte, per esempio per una firma mancante (`journalctl -t sign-kernel-mok`) o un modulo NVIDIA non compilato, al riavvio scegli dal menu GRUB il kernel stock o uno snapshot ([§10](#s10)).
+> [!WARNING]
+> **Non rimuovere il kernel Fedora stock**: è la riserva. Se un kernel CachyOS non parte, per esempio per una firma mancante ([§11.2](#s11-2)) o un modulo NVIDIA non compilato, al riavvio scegli dal menu GRUB il kernel stock o uno snapshot ([§9](#s9)).
+
+<details>
+<summary>Come viene scelto il predefinito</summary>
+
+> Fedora rende predefinito il kernel aggiornato più di recente da dnf: con due famiglie di kernel installate, dopo un aggiornamento del kernel stock partirebbe quello. Lo script applica la soluzione indicata nel [README del COPR](https://github.com/CachyOS/copr-linux-cachyos#default-kernel): un'azione DNF5 (`/etc/dnf/libdnf5-plugins/actions.d/cachy-default.actions`) che, dopo ogni transazione su pacchetti `kernel*`, rende predefinito l'ultimo kernel CachyOS. Con [§11.B](#s11-b) conta solo l'ultimo kernel con la patch.
+>
+> Lo imposta anche subito, quindi non serve un primo avvio di prova.
+
+</details>
 
 <a id="s11-5"></a>
 
 ### 11.5 Lockdown&nbsp;[↑](#indice)
 
-Il lockdown impedisce anche a root di modificare il kernel in esecuzione: niente `/dev/mem`, scritture nei registri MSR della CPU, `kexec` di kernel non firmati, ibernazione. Il kernel Fedora entra da solo nel livello `integrity` quando Secure Boot è attivo, grazie a una patch di Fedora (`CONFIG_LOCK_DOWN_IN_EFI_SECURE_BOOT`). Il kernel CachyOS non ha quella patch e partirebbe in `none`: impone comunque le firme dei moduli (`cat /sys/module/module/parameters/sig_enforce` → `Y`, per `CONFIG_IMA_ARCH_POLICY`), ma lascia aperto il resto. Lo script lo allinea con il parametro `lockdown=integrity`, applicato con `grubby --update-kernel=ALL`: vale per le voci esistenti e per i kernel futuri (`/etc/kernel/cmdline`), e sul kernel Fedora non cambia nulla. Il modulo NVIDIA firmato con la chiave personale si carica anche in lockdown.
+Il lockdown impedisce anche a root di modificare il kernel in esecuzione: niente `/dev/mem`, scritture nei registri MSR della CPU, `kexec` di kernel non firmati, ibernazione. Il kernel Fedora lo attiva da solo con Secure Boot, sul CachyOS lo attiva lo script. Quindi, su entrambi i kernel:
 
-Due conseguenze:
+- **niente ibernazione** (`cat /sys/power/state` non elenca `disk`); la sospensione in RAM non è toccata;
+- non funzionano gli strumenti che scrivono nei registri MSR (undervolting e simili).
 
-- **Niente ibernazione** su nessuno dei due kernel (`cat /sys/power/state` non elenca `disk`). La sospensione in RAM non è toccata. Anche gli strumenti che scrivono nei registri MSR (undervolting e simili) non funzionano.
-- **È più debole della patch di Fedora.** Il parametro sta nella configurazione di GRUB, che non è firmata: chi è già root può toglierlo e riavviare, e dal menu di GRUB si può modificare la riga. Protegge il kernel in esecuzione, non l'avvio.
+<details>
+<summary>Come lo attiva lo script, e i suoi limiti</summary>
 
-Per toglierlo: `sudo grubby --update-kernel=ALL --remove-args="lockdown=integrity"` e riavvio.
+> Il kernel Fedora entra da solo nel livello `integrity` quando Secure Boot è attivo, grazie a una patch di Fedora (`CONFIG_LOCK_DOWN_IN_EFI_SECURE_BOOT`). Il kernel CachyOS non ha quella patch e partirebbe in `none`: impone comunque le firme dei moduli (`cat /sys/module/module/parameters/sig_enforce` → `Y`, per `CONFIG_IMA_ARCH_POLICY`), ma lascia aperto il resto.
+>
+> Lo script lo allinea con il parametro `lockdown=integrity`, applicato con `grubby --update-kernel=ALL`: vale per le voci esistenti e per i kernel futuri (`/etc/kernel/cmdline`), e sul kernel Fedora non cambia nulla. Il modulo NVIDIA firmato con la chiave personale si carica anche in lockdown.
+>
+> **È più debole della patch di Fedora.** Il parametro sta nella configurazione di GRUB, che non è firmata: chi è già root può toglierlo e riavviare, e dal menu di GRUB si può modificare la riga. Protegge il kernel in esecuzione, non l'avvio.
+
+</details>
+
+<details>
+<summary>Come toglierlo</summary>
+
+> `sudo grubby --update-kernel=ALL --remove-args="lockdown=integrity"` e riavvio.
+
+</details>
 
 <a id="s11-6"></a>
 
 ### 11.6 zswap&nbsp;[↑](#indice)
 
-Lo swap di Fedora è zram: un dispositivo di swap compresso che sta in RAM (`swapon --show` → `/dev/zram0`). zswap è un'altra cosa: una cache compressa che si mette davanti a qualunque swap, zram compreso. Il kernel Fedora lo tiene spento, il CachyOS lo accende di default (`CONFIG_ZSWAP_DEFAULT_ON=y`): le pagine verrebbero compresse prima da zswap e poi di nuovo da zram. Lo script lo spegne con `zswap.enabled=0`, nella stessa chiamata a `grubby`, così i due kernel si comportano allo stesso modo. Con 64 GB di RAM lo swap resta quasi sempre vuoto: è una questione di coerenza più che di prestazioni.
+Lo script spegne zswap, che il kernel CachyOS accende di default: con zram comprimerebbe le stesse pagine due volte.
+
+<details>
+<summary>Differenza tra zram e zswap</summary>
+
+> Lo swap di Fedora è zram: un dispositivo di swap compresso che sta in RAM (`swapon --show` → `/dev/zram0`). zswap è un'altra cosa: una cache compressa che si mette davanti a qualunque swap, zram compreso. Il kernel Fedora lo tiene spento, il CachyOS lo accende di default (`CONFIG_ZSWAP_DEFAULT_ON=y`): le pagine verrebbero compresse prima da zswap e poi di nuovo da zram.
+>
+> Lo script lo spegne con `zswap.enabled=0`, nella stessa chiamata a `grubby` del lockdown, così i due kernel si comportano allo stesso modo. Con 64 GB di RAM lo swap resta quasi sempre vuoto: è una questione di coerenza più che di prestazioni.
+
+</details>
 
 Script: [`scripts/11-cachyos-kernel.sh`](scripts/11-cachyos-kernel.sh)
 
