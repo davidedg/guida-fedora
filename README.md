@@ -383,7 +383,7 @@ Gli snapshot li saltano da soli, i backup per percorso no: vanno esclusi a mano 
 
    Lo script crea la chiave MOK e la mette in coda per la registrazione. Ti chiederà una **password temporanea MOK**, che servirà una sola volta al passo 8. Usa **solo cifre**: MokManager legge la tastiera con il layout US ([§7](#s7)).
 8. Riavvia. Al primo avvio:
-   - compare la schermata blu **MokManager**: *Enroll MOK* → *Continue* → *Yes* → password temporanea → *Reboot*. Se la salti o scade il timeout, vedi [§7](#s7);
+   - compare la schermata blu **MokManager**: *Enroll MOK* → *Continue* → *Yes* → password temporanea → *Reboot*. Se la salti o scade il timeout, vedi i [dettagli della §7](#s7-dettagli);
    - GRUB avvia Fedora direttamente; plasma-setup crea l'utente;
    - Welcome Center, pagina "Enable Third Party Repositories": **non** premere il pulsante, solo *Next*. Attiverebbe repo di RPM Fusion incompatibili con questa guida ([§6](#s6)). Se premuto per errore, lo script `06` li rispegne.
 
@@ -1202,60 +1202,91 @@ Script: [`scripts/06-repos-codecs.sh`](scripts/06-repos-codecs.sh)
 
 ## 7. Secure Boot: Chiave Personale (MOK o db)&nbsp;[↑](#indice)
 
-Secure Boot resta **attivo**. La catena di fiducia è: firmware (chiavi Microsoft) → shim (firmato Microsoft) → GRUB e kernel Fedora (firmati Fedora) → moduli kernel. Due componenti di questo setup non sono firmati da Fedora e vengono firmati con una **chiave personale**:
+Secure Boot resta **attivo**. I moduli NVIDIA e il kernel CachyOS, che Fedora non firma, si firmano con una **chiave personale**, creata e registrata durante l'installazione ([§2.2](#s2-2), passi 7 e 8).
 
-| Componente | Chi firma | Quando |
-|---|---|---|
-| Moduli NVIDIA open, pacchetto `dkms-nvidia` ([§10](#s10)) | DKMS, in automatico a ogni ricompilazione | installazione driver e ogni nuovo kernel, CachyOS compreso |
-| Kernel CachyOS ([§11](#s11)) | hook `kernel-install` con `sbsign`, stessa chiave (certificato convertito in `mok.pem`) | installazione e ogni aggiornamento del kernel |
-
-La chiave è sempre la stessa, ma si può registrare in due posti. Da questo dipendono il kernel CachyOS da usare e la possibilità di giocare con Easy Anti-Cheat v2 (Fortnite):
+La chiave si può registrare in due posti. Da questo dipendono il kernel CachyOS da usare e la possibilità di giocare con Easy Anti-Cheat v2 (Fortnite):
 
 | Chiave registrata | Dove sta | Kernel CachyOS | Giochi con EAC v2 ([§51](#s51)) |
 |---|---|---|---|
-| Come **MOK** (Machine Owner Key) | in shim; la registra l'installazione | COPR ufficiale ([§11.A](#s11-a)) | **no**: EAC rifiuta ogni MOK che non conosce, anche se inutilizzata |
+| Come **MOK** (Machine Owner Key) | in shim; la registra l'installazione | COPR ufficiale ([§11.A](#s11-a)) | **no**: EAC rifiuta ogni MOK che non conosce |
 | Solo nel **`db`** | nel firmware; si aggiunge a mano dal BIOS ([§7.3](#s7-3)) | COPR con la patch ([§11.B](#s11-b)) | **sì**, avviando il kernel OGC |
 
 **Quale scegliere.** Resta sulla MOK, che è già pronta, se non ti servono giochi con EAC v2. Altrimenti sposta la chiave nel `db` seguendo [§7.3](#s7-3): si può fare anche in un secondo momento. Il kernel Fedora funziona in entrambi i casi.
 
-La chiave viene creata da `02b` ([§2](#s2), passo 7) in `/var/lib/dkms/mok.key` (privata, `0600`) e `/var/lib/dkms/mok.pub` (certificato DER). È il percorso che la DKMS di Fedora usa di default, ribadito comunque in `/etc/dkms/framework.conf.d/90-fedora-guide.conf`. La registrazione avviene al primo riavvio in MokManager. Verifica:
+Verifica:
 
 ```bash
 mokutil --sb-state                            # SecureBoot enabled
 mokutil --test-key /var/lib/dkms/mok.pub      # MOK: "... is already enrolled"; db: "... is already in db"
 ```
 
-Se la registrazione al primo avvio è stata saltata, rimettila in coda e riavvia:
+> [!WARNING]
+> **La chiave privata (`/var/lib/dkms/mok.key`) è un segreto.** Chi la possiede può firmare codice che questa macchina accetterebbe al boot. Il disco non è cifrato ([§1.2](#s1-2)): è protetta solo dai permessi di root, e nei backup per percorso ([§15](#s15)) va inclusa solo se il backup è cifrato.
 
-```bash
-sudo mokutil --import /var/lib/dkms/mok.pub && sudo reboot   # password temporanea: solo cifre
-# al riavvio, MokManager: Enroll MOK -> Continue -> Yes -> password
-```
+<details id="s7-dettagli">
+<summary><b>Dettagli</b>: catena di fiducia e chi firma cosa, dove sta la chiave, registrazione saltata al primo avvio</summary>
+<dl><dd>
 
-La password serve una sola volta, in MokManager, che legge la tastiera con il layout US: con solo cifre non ci sono sorprese.
+<details open>
+<summary>Catena di fiducia e chi firma cosa</summary>
 
-> **La chiave privata è un segreto.** Chi la possiede può firmare codice che questa macchina accetterebbe al boot. Il disco non è cifrato ([§1.2](#s1-2)): è protetta solo dai permessi di root, e nei backup per percorso ([§15](#s15)) va inclusa solo se il backup è cifrato. Nel firmware e in shim va solo la parte pubblica (`mok.pub`). Se la perdi, generane una nuova e registrala: i moduli si rifirmano alla prossima ricompilazione DKMS.
+> Firmware (chiavi Microsoft) → shim (firmato Microsoft) → GRUB e kernel Fedora (firmati Fedora) → moduli kernel. Due componenti di questo setup non sono firmati da Fedora:
+>
+> | Componente | Chi firma | Quando |
+> |---|---|---|
+> | Moduli NVIDIA open, pacchetto `dkms-nvidia` ([§10](#s10)) | DKMS, in automatico a ogni ricompilazione | installazione driver e ogni nuovo kernel, CachyOS compreso |
+> | Kernel CachyOS ([§11](#s11)) | hook `kernel-install` con `sbsign`, stessa chiave (certificato convertito in `mok.pem`) | installazione e ogni aggiornamento del kernel |
+
+</details>
+
+<details open>
+<summary>Dove sta la chiave</summary>
+
+> La crea `02b` in `/var/lib/dkms/mok.key` (privata, `0600`) e `/var/lib/dkms/mok.pub` (certificato DER). È il percorso che la DKMS di Fedora usa di default, ribadito comunque in `/etc/dkms/framework.conf.d/90-fedora-guide.conf`. Nel firmware e in shim va solo la parte pubblica (`mok.pub`).
+>
+> Se la perdi, generane una nuova e registrala: i moduli si rifirmano alla prossima ricompilazione DKMS.
+
+</details>
+
+<details open>
+<summary><b>Problema:</b> se la registrazione al primo avvio è stata saltata</summary>
+
+> Rimettila in coda e riavvia:
+>
+> ```bash
+> sudo mokutil --import /var/lib/dkms/mok.pub && sudo reboot   # password temporanea: solo cifre
+> # al riavvio, MokManager: Enroll MOK -> Continue -> Yes -> password
+> ```
+>
+> La password serve una sola volta, in MokManager, che legge la tastiera con il layout US: con la tastiera italiana lettere e simboli finirebbero su tasti diversi, con solo cifre non ci sono sorprese.
+
+</details>
+
+<sub>*[ritorna ad inizio sezione](#s7-dettagli)*</sub>
+
+</dd></dl>
+</details>
 
 <a id="s7-1"></a>
 
 ### 7.1 Dopo un aggiornamento del BIOS&nbsp;[↑](#indice)
 
-Un aggiornamento del BIOS può riportare il firmware alle impostazioni di fabbrica e cancellare la chiave personale, sia la MOK sia quella aggiunta al `db`. Dipende dalla scheda madre: conviene controllare ogni volta. Senza chiave il kernel Fedora parte, quello CachyOS (il predefinito, [§11](#s11)) no:
+Un aggiornamento del BIOS può riportare il firmware alle impostazioni di fabbrica e cancellare la chiave personale, sia la MOK sia quella aggiunta al `db`. Dipende dalla scheda madre: controlla ogni volta. Senza chiave il kernel Fedora parte, quello CachyOS (il predefinito, [§11](#s11)) no:
 
 - GRUB mostra `bad shim signature` e `you need to load the kernel first`, poi *Press any key to continue*;
 - premuto un tasto, compare il menu di GRUB, che resta fermo: non passa da solo a un altro kernel;
-- scegli un kernel Fedora (senza `cachyos` nel nome): parte, ma il modulo NVIDIA viene rifiutato e il desktop usa simpledrm ([§10](#s10)).
+- scegli un kernel Fedora (senza `cachyos` nel nome): parte, ma senza il driver NVIDIA ([§10](#s10)).
 
 Da lì:
 
 1. Nel BIOS ricontrolla Secure Boot **attivo**, CSM **spento**, e Fedora prima di Windows nell'ordine di avvio. Se la voce Fedora è sparita, avvia una volta dal disco Fedora con il menu di avvio del firmware: shim la ricrea da solo.
 2. Registra di nuovo la chiave, nello stesso posto di prima:
-   - **MOK**: rimettila in coda con i comandi qui sopra (`mokutil --import`, password di sole cifre, riavvio, *Enroll MOK* in MokManager);
+   - **MOK**: `sudo mokutil --import /var/lib/dkms/mok.pub && sudo reboot`, con una password temporanea di **sole cifre**; poi in MokManager *Enroll MOK* → *Continue* → *Yes* → password;
    - **`db`**: ripeti i passi 1–3 di [§7.3](#s7-3). Non registrarla come MOK nel frattempo, se vuoi giocare con EAC v2.
 3. Se usi il kernel OGC ([§51](#s51)), controlla anche la chiave *ublue kernel*: rilancia `sudo bash scripts/51-ogc-kernel.sh`, che la rimette in coda se manca.
 4. Al riavvio partono di nuovo il kernel CachyOS e il driver NVIDIA, già firmati con la stessa chiave. Conferma con `sudo bash scripts/99-verify.sh`.
 
-In alternativa si può spegnere Secure Boot nel BIOS il tempo di riparare: senza Secure Boot nessuna firma viene controllata e parte tutto. Riaccendilo subito dopo: il lockdown del kernel e la verifica delle firme dei moduli dipendono da Secure Boot attivo ([§11](#s11)).
+In alternativa si può spegnere Secure Boot nel BIOS il tempo di riparare: nessuna firma viene controllata e parte tutto. **Riaccendilo subito dopo**: il lockdown del kernel e la verifica delle firme dei moduli dipendono da Secure Boot attivo ([§11](#s11)).
 
 <a id="s7-2"></a>
 
@@ -1269,25 +1300,33 @@ fwupdmgr get-updates
 fwupdmgr update
 ```
 
-Tra questi ci sono anche le chiavi di Secure Boot del firmware: KEK, db (le CA Microsoft) e dbx (la lista di revoca). Le MOK invece stanno in shim e fwupd non le tocca. Il BIOS della scheda madre di solito non è su LVFS e si aggiorna dal BIOS stesso ([§7.1](#s7-1)).
+Il BIOS della scheda madre di solito non è su LVFS e si aggiorna dal BIOS stesso ([§7.1](#s7-1)).
 
-Le CA Microsoft del 2011, che firmano shim, sono scadute nel 2026 e vengono sostituite da quelle del 2023. Lo shim di Fedora 45 è firmato con entrambe, quindi oggi parte con le une o con le altre. I prossimi shim potrebbero avere solo la firma 2023: `99-verify.sh` segnala con una nota se il firmware non ha ancora le chiavi 2023. Si controlla anche a mano:
+<details>
+<summary>Chiavi Microsoft del 2023: perché servono e come controllarle</summary>
 
-```bash
-mokutil --kek | grep 'CN='   # atteso anche: Microsoft Corporation KEK 2K CA 2023
-mokutil --db | grep 'CN='    # atteso anche: Microsoft UEFI CA 2023
-```
+> Tra gli aggiornamenti ci sono anche le chiavi di Secure Boot del firmware: KEK, db (le CA Microsoft) e dbx (la lista di revoca). Le MOK invece stanno in shim e fwupd non le tocca.
+>
+> Le CA Microsoft del 2011, che firmano shim, sono scadute nel 2026 e vengono sostituite da quelle del 2023. Lo shim di Fedora 45 è firmato con entrambe, quindi oggi parte con le une o con le altre. I prossimi shim potrebbero avere solo la firma 2023: `99-verify.sh` segnala con una nota se il firmware non ha ancora le chiavi 2023. Si controlla anche a mano:
+>
+> ```bash
+> mokutil --kek | grep 'CN='   # atteso anche: Microsoft Corporation KEK 2K CA 2023
+> mokutil --db | grep 'CN='    # atteso anche: Microsoft UEFI CA 2023
+> ```
+>
+> Se mancano, arrivano con `fwupdmgr update` (se il produttore le ha pubblicate su LVFS), con un aggiornamento del BIOS o da Windows Update.
 
-Se mancano, arrivano con `fwupdmgr update` (se il produttore le ha pubblicate su LVFS), con un aggiornamento del BIOS o da Windows Update.
+</details>
 
 <a id="s7-3"></a>
 
 ### 7.3 Spostare la chiave nel db del firmware&nbsp;[↑](#indice)
 
-Serve **solo per i giochi con EAC v2** ([§51](#s51)). Epic [lo indica esplicitamente](https://onlineservices.epicgames.com/news/introducing-easy-anti-cheat-linux-v2): le chiavi personali vanno nel `db` del firmware, non tra le MOK, perché EAC pretende che tutte le MOK registrate siano note.
+Serve **solo per i giochi con EAC v2** ([§51](#s51)): Epic [indica esplicitamente](https://onlineservices.epicgames.com/news/introducing-easy-anti-cheat-linux-v2) che le chiavi personali vanno nel `db` del firmware, non tra le MOK.
 
 L'ordine conta: **prima la chiave nel `db`, poi il kernel di [§11.B](#s11-b), per ultima la rimozione della MOK**. Togliendo subito la MOK, il kernel CachyOS non partirebbe e il driver NVIDIA verrebbe rifiutato. Se qualcosa va storto resta il kernel Fedora in GRUB.
 
+> [!WARNING]
 > **Windows con BitLocker:** cambiare il `db` può fargli chiedere la chiave di ripristino. Tienila a portata di mano, o sospendi BitLocker prima.
 
 **1. Copia il certificato** dove il BIOS può leggerlo. Solo la parte pubblica, **mai `mok.key`**:
@@ -1337,12 +1376,17 @@ nvidia-smi
 
 Devono restare solo la CA di Fedora (`CN=fedoraca`), che shim aggiunge da solo, e *ublue kernel* se hai già installato OGC. Qui `mokutil --test-key` non basta: guarda prima il `db` e risponde `already in db` anche se la chiave è ancora registrata come MOK. `99-verify.sh` distingue i due casi.
 
-**Tornare alla MOK.** `mokutil` rifiuta di importare una chiave che è già nel `db`, quindi va prima tolta da lì (procedura ricavata dal comportamento di `mokutil`, non provata):
+<details>
+<summary>Tornare alla MOK (procedura non provata)</summary>
 
-1. nel BIOS, *Key Management* → **Restore Factory Keys**, che riporta il `db` alle sole chiavi di fabbrica;
-2. avvia il kernel **Fedora** da GRUB: CachyOS non parte, e senza driver NVIDIA il desktop usa simpledrm ([§10](#s10));
-3. rimetti in coda la MOK con `sudo mokutil --import /var/lib/dkms/mok.pub`, riavvia e scegli *Enroll MOK*;
-4. se vuoi tornare al COPR ufficiale: `sudo CACHY_PLATFORM=0 bash scripts/11-cachyos-kernel.sh` ([§11.A](#s11-a)).
+> `mokutil` rifiuta di importare una chiave che è già nel `db`, quindi va prima tolta da lì. La procedura è ricavata dal comportamento di `mokutil`, **non provata**:
+>
+> 1. nel BIOS, *Key Management* → **Restore Factory Keys**, che riporta il `db` alle sole chiavi di fabbrica;
+> 2. avvia il kernel **Fedora** da GRUB: CachyOS non parte, e senza driver NVIDIA il desktop usa simpledrm ([§10](#s10));
+> 3. rimetti in coda la MOK con `sudo mokutil --import /var/lib/dkms/mok.pub`, riavvia e scegli *Enroll MOK*;
+> 4. se vuoi tornare al COPR ufficiale: `sudo CACHY_PLATFORM=0 bash scripts/11-cachyos-kernel.sh` ([§11.A](#s11-a)).
+
+</details>
 
 ---
 
@@ -1364,48 +1408,114 @@ authselect current
 sudo authselect select local with-silent-lastlog with-mdns4 with-pam-u2f
 ```
 
-Prima di chiudere la sessione, prova `sudo -k && sudo true` in un nuovo terminale, tenendo aperto quello attuale come rete di sicurezza.
+> [!WARNING]
+> Prima di chiudere la sessione, prova `sudo -k && sudo true` in un nuovo terminale, tenendo aperto quello attuale come rete di sicurezza.
 
-**Programmi grafici come root.** Una voce di menu con `sudo` o `kdesu` non mostra la richiesta della YubiKey: la chiave lampeggia, ma nessuna finestra lo dice, e senza un tocco resta in attesa o fallisce in silenzio. La finestra di autenticazione di polkit invece mostra "Please touch the FIDO authenticator". Quindi:
+<details>
+<summary>Programmi grafici come root</summary>
 
-- **file e cartelle di sistema**: niente file manager come root. In Dolphin c'è "Act as Administrator"; in Dolphin e Krusader si apre il percorso `admin:/etc` (kio-admin, già installato). Ogni operazione passa da polkit;
-- **altri programmi** (es. Filelight su `/`): `run0-gui` ([configs/bin/run0-gui](configs/bin/run0-gui)) li avvia come root con `run0` di systemd, che autentica con polkit. Si installa dalla cartella del repo:
+> Una voce di menu con `sudo` o `kdesu` non mostra la richiesta della YubiKey: la chiave lampeggia, ma nessuna finestra lo dice, e senza un tocco resta in attesa o fallisce in silenzio. La finestra di autenticazione di polkit invece mostra "Please touch the FIDO authenticator". Quindi:
+>
+> - **file e cartelle di sistema**: niente file manager come root. In Dolphin c'è "Act as Administrator"; in Dolphin e Krusader si apre il percorso `admin:/etc` (kio-admin, già installato). Ogni operazione passa da polkit;
+> - **altri programmi** (es. Filelight su `/`): `run0-gui` ([configs/bin/run0-gui](configs/bin/run0-gui)) li avvia come root con `run0` di systemd, che autentica con polkit. Si installa dalla cartella del repo:
+>
+> ```bash
+> sudo install -m 755 configs/bin/run0-gui /usr/local/bin/run0-gui
+> ```
+>
+> Nella voce di menu (tasto destro sul menu → Modifica applicazioni, duplicando la voce originale): **Program** `run0-gui`, **Command-line arguments** il comando originale (`filelight %u`, `krusader -qwindowtitle %c %u`).
+>
+> Il programma gira come servizio transitorio `root-gui-<programma>-<pid>`, il nome che compare nella finestra di polkit, con `HOME=/root` (configurazione di root, non la tua) e tramite XWayland.
 
-```bash
-sudo install -m 755 configs/bin/run0-gui /usr/local/bin/run0-gui
-```
-
-Nella voce di menu (tasto destro sul menu → Modifica applicazioni, duplicando la voce originale): **Program** `run0-gui`, **Command-line arguments** il comando originale (`filelight %u`, `krusader -qwindowtitle %c %u`). Il programma gira come servizio transitorio `root-gui-<programma>-<pid>`, il nome che compare nella finestra di polkit, con `HOME=/root` (configurazione di root, non la tua) e tramite XWayland.
+</details>
 
 <a id="s8-2"></a>
 
 ### 8.2 Firewall — Safing Portmaster&nbsp;[↑](#indice)
 
-Safing pubblica l'RPM di Portmaster v2 solo con il numero di versione nel nome, e non offre un repository dnf. Lo script legge l'ultima versione stabile dall'indice delle release (`stable.v3.json`), installa l'RPM con le dipendenze che non dichiara (vedi sotto) e disabilita firewalld:
+Installa Portmaster v2 al posto di firewalld:
 
 ```bash
 sudo bash scripts/08-security--portmaster.sh
 ```
 
-**Poi riavvia il computer**: Portmaster parte solo al riavvio, che lo script non esegue ma ricorda alla fine. Fino ad allora resta attivo firewalld.
+**Poi riavvia il computer**: Portmaster parte solo al riavvio, che lo script non esegue ma ricorda alla fine. Fino ad allora resta attivo firewalld. Verifica dopo il riavvio: `systemctl is-active portmaster`.
 
-- **Integrità**: il download è protetto solo da HTTPS. L'RPM non è firmato e né l'indice né l'URL ne pubblicano lo SHA-256: dnf5 avvisa `skipped OpenPGP checks`, ed è atteso.
-- Lo scriptlet del pacchetto abilita da solo `portmaster.service` e aggiunge l'avvio automatico dell'interfaccia (`/etc/xdg/autostart/portmaster.desktop`). Verifica dopo il riavvio: `systemctl is-active portmaster`.
-- **Aggiornamento del pacchetto**: non c'è un repo, quindi `dnf upgrade` non lo aggiorna. Rilancia lo script: dnf installa la versione nuova sopra la precedente. Lo scriptlet ferma il servizio e non lo riavvia: fino al riavvio del computer il traffico non è filtrato.
-
-Cose da sapere:
-
-- **firewalld**: `portmaster.service` dichiara `Conflicts=firewalld.service`, quindi i due non possono girare insieme: avviandone uno, systemd ferma l'altro. Lo script disabilita firewalld senza fermarlo: continua a filtrare fino al riavvio, poi il firewall è Portmaster, senza ambiguità. Le reti NAT di libvirt ([§14](#s14)) e i container Podman, senza firewalld, usano direttamente nftables.
 - **Connessioni in entrata**: Portmaster le blocca in modo predefinito, SSH compreso. Se amministri il PC da remoto, consenti `sshd` dall'interfaccia prima di averne bisogno.
-- **VM libvirt**: per lo stesso motivo una VM sulla rete NAT `default` riceve l'indirizzo (DHCP) ed esce su Internet, ma non raggiunge il DNS dell'host (`192.168.122.1`), quindi non risolve i nomi. Basta impostare nella VM un DNS esterno (es. `9.9.9.9`).
-- **iptables**: `portmaster-core` intercetta il traffico con iptables e NFQUEUE, tramite la libreria go-iptables che **esegue il comando `iptables`**. L'RPM non lo dichiara come dipendenza e non è garantito che sia installato, per questo lo script installa `iptables-nft` (l'iptables di Fedora, che usa nftables).
-- **OpenSSL 3**: l'interfaccia (`/usr/bin/portmaster` nell'RPM, che lo scriptlet sposta in `/usr/lib/portmaster/`) è collegata a `libssl.so.3`, ma l'RPM non lo dichiara. Fedora 45 è passata a OpenSSL 4 (`openssl-libs` contiene solo `libssl.so.4`) e la vecchia versione sta nel pacchetto di compatibilità `openssl3-libs`: senza, `portmaster` esce subito con `error while loading shared libraries: libssl.so.3`. Il servizio `portmaster-core` è statico e filtra comunque il traffico. Lo script estrae l'interfaccia dall'RPM scaricato e installa `openssl3-libs` **solo se** la richiede ancora. Il problema è [safing/portmaster#2320](https://github.com/safing/portmaster/issues/2320): l'interfaccia parla solo con il servizio locale in HTTP e non le serve TLS. Quando una versione corretta sarà installata, `ldd /usr/lib/portmaster/portmaster | grep libssl.so.3` non mostrerà più nulla e la libreria si toglie con `sudo dnf remove openssl3-libs` (nient'altro la richiede).
-- **Aggiornamenti**: dopo l'installazione Portmaster aggiorna da solo i propri componenti, all'avvio e poi ogni ora. Gli aggiornamenti sono firmati da Safing, e `stable.v3.json` riporta lo SHA-256 di ogni componente. Rilanciare lo script serve solo per aggiornare il pacchetto RPM in sé.
-- **Secure Boot**: nessun modulo kernel, quindi niente da firmare ([§7](#s7)).
-- **SELinux**: lo scriptlet assegna a `portmaster-core` il contesto `bin_t` (`semanage fcontext`) e lo rimuove alla disinstallazione.
-- **DNS**: le richieste che le app fanno a systemd-resolved via D-Bus vengono attribuite a systemd-resolved, non all'app. Le connessioni vengono comunque riconosciute per indirizzo IP.
 - **Se la rete smette di funzionare**: `sudo systemctl stop portmaster`. Arrestandosi, il servizio ripristina le regole iptables (`--recover-iptables`).
-- **Disinstallazione**: `sudo dnf remove portmaster && sudo systemctl enable --now firewalld`. Lo scriptlet rimuove anche `/usr/lib/portmaster` e `/var/lib/portmaster`.
+- **Per aggiornare il pacchetto** rilancia lo script: non c'è un repo, quindi `dnf upgrade` non lo aggiorna.
+
+> [!WARNING]
+> Dopo un aggiornamento del pacchetto **il traffico non è filtrato fino al riavvio del computer**: l'installazione ferma il servizio e non lo riavvia.
+
+<details id="s8-2-dettagli">
+<summary><b>Dettagli</b>: download e integrità, firewalld e reti NAT, VM libvirt e DNS, dipendenze non dichiarate, aggiornamenti, disinstallazione, altro</summary>
+<dl><dd>
+
+<details open>
+<summary>Download e integrità</summary>
+
+> Safing pubblica l'RPM solo con il numero di versione nel nome, e non offre un repository dnf. Lo script legge l'ultima versione stabile dall'indice delle release (`stable.v3.json`), poi installa l'RPM.
+>
+> Il download è protetto solo da HTTPS. L'RPM non è firmato e né l'indice né l'URL ne pubblicano lo SHA-256: dnf5 avvisa `skipped OpenPGP checks`, ed è atteso.
+
+</details>
+
+<details open>
+<summary>firewalld e reti NAT</summary>
+
+> `portmaster.service` dichiara `Conflicts=firewalld.service`, quindi i due non possono girare insieme: avviandone uno, systemd ferma l'altro. Lo script disabilita firewalld senza fermarlo: continua a filtrare fino al riavvio, poi il firewall è Portmaster, senza ambiguità.
+>
+> Le reti NAT di libvirt ([§14](#s14)) e i container Podman, senza firewalld, usano direttamente nftables.
+
+</details>
+
+<details open>
+<summary><b>Problema:</b> se una VM libvirt non risolve i nomi</summary>
+
+> Portmaster blocca le connessioni in entrata, quindi una VM sulla rete NAT `default` riceve l'indirizzo (DHCP) ed esce su Internet, ma non raggiunge il DNS dell'host (`192.168.122.1`). Basta impostare nella VM un DNS esterno (es. `9.9.9.9`).
+
+</details>
+
+<details open>
+<summary>Dipendenze che l'RPM non dichiara</summary>
+
+> **iptables.** `portmaster-core` intercetta il traffico con iptables e NFQUEUE, tramite la libreria go-iptables che **esegue il comando `iptables`**. Non è garantito che sia installato, per questo lo script installa `iptables-nft` (l'iptables di Fedora, che usa nftables).
+>
+> **OpenSSL 3.** L'interfaccia (`/usr/bin/portmaster` nell'RPM, che lo scriptlet sposta in `/usr/lib/portmaster/`) è collegata a `libssl.so.3`. Fedora 45 è passata a OpenSSL 4 (`openssl-libs` contiene solo `libssl.so.4`) e la vecchia versione sta nel pacchetto di compatibilità `openssl3-libs`: senza, `portmaster` esce subito con `error while loading shared libraries: libssl.so.3`. Il servizio `portmaster-core` è statico e filtra comunque il traffico.
+>
+> Lo script estrae l'interfaccia dall'RPM scaricato e installa `openssl3-libs` **solo se** la richiede ancora. Il problema è [safing/portmaster#2320](https://github.com/safing/portmaster/issues/2320): l'interfaccia parla solo con il servizio locale in HTTP e non le serve TLS. Quando una versione corretta sarà installata, `ldd /usr/lib/portmaster/portmaster | grep libssl.so.3` non mostrerà più nulla e la libreria si toglie con `sudo dnf remove openssl3-libs` (nient'altro la richiede).
+
+</details>
+
+<details open>
+<summary>Aggiornamenti</summary>
+
+> Dopo l'installazione Portmaster aggiorna da solo i propri componenti, all'avvio e poi ogni ora. Gli aggiornamenti sono firmati da Safing, e `stable.v3.json` riporta lo SHA-256 di ogni componente. Rilanciare lo script serve solo per aggiornare il pacchetto RPM in sé: dnf installa la versione nuova sopra la precedente.
+
+</details>
+
+<details open>
+<summary>Disinstallazione</summary>
+
+> `sudo dnf remove portmaster && sudo systemctl enable --now firewalld`. Lo scriptlet rimuove anche `/usr/lib/portmaster` e `/var/lib/portmaster`.
+
+</details>
+
+<details open>
+<summary>Servizio, Secure Boot, SELinux e DNS</summary>
+
+> - **Servizio**: lo scriptlet del pacchetto abilita da solo `portmaster.service` e aggiunge l'avvio automatico dell'interfaccia (`/etc/xdg/autostart/portmaster.desktop`).
+> - **Secure Boot**: nessun modulo kernel, quindi niente da firmare ([§7](#s7)).
+> - **SELinux**: lo scriptlet assegna a `portmaster-core` il contesto `bin_t` (`semanage fcontext`) e lo rimuove alla disinstallazione.
+> - **DNS**: le richieste che le app fanno a systemd-resolved via D-Bus vengono attribuite a systemd-resolved, non all'app. Le connessioni vengono comunque riconosciute per indirizzo IP.
+
+</details>
+
+<sub>*[ritorna ad inizio sezione](#s8-2-dettagli)*</sub>
+
+</dd></dl>
+</details>
 
 Script: [`scripts/08-security--portmaster.sh`](scripts/08-security--portmaster.sh) (solo [§8.2](#s8-2))
 
@@ -1415,15 +1525,13 @@ Script: [`scripts/08-security--portmaster.sh`](scripts/08-security--portmaster.s
 
 ## 9. Snapshot: Snapper + grub-btrfs + Btrfs Assistant&nbsp;[↑](#indice)
 
+Snapshot automatici del sistema: uno al giorno, più uno prima e uno dopo ogni transazione dnf, anche da Discover. Si avviano dal menu di GRUB (voce *Fedora Linux snapshots*) e si gestiscono dalla GUI Btrfs Assistant.
+
 ```bash
 sudo bash scripts/09-btrfs-snapper.sh
 ```
 
-Lo script configura Snapper (config `root` e `home`), grub-btrfs (avvio diretto da uno snapshot dal menu di GRUB, voce *Fedora Linux snapshots*) e gli hook DNF5 di [SysGuides](https://github.com/SysGuides/sysguides-snapper-fedora), che fanno uno snapshot prima e uno dopo ogni transazione dnf, anche da Discover. Installa poi Btrfs Assistant, la GUI di gestione degli snapshot.
-
-**Niente codice scaricato mentre lo script gira.** [grub-btrfs](https://github.com/Antynea/grub-btrfs) (non pacchettizzato in Fedora) e gli hook di SysGuides sono submodule del repo in `vendor/`, fissati a un commit verificato ([§2.1](#s2-1), passo 3). Lo script fa gli stessi passi di `install.sh` di SysGuides senza lanciarlo, perché quello clonerebbe grub-btrfs da sé, senza versione fissata. Per aggiornarli: `git -C vendor/<nome> fetch && git -C vendor/<nome> checkout <commit>`, poi leggere le modifiche e fare commit del nuovo riferimento.
-
-**Quanti snapshot.** Il sistema (`root`) ne tiene al massimo una ventina, perché per il ripristino di file e dati ci sono i backup ([§15](#s15)):
+Il sistema (`root`) ne tiene al massimo una ventina, perché per il ripristino di file e dati ci sono i backup ([§15](#s15)):
 
 | Tipo | Quanti | Variabile |
 |---|---|---|
@@ -1432,16 +1540,65 @@ Lo script configura Snapper (config `root` e `home`), grub-btrfs (avvio diretto 
 | Importanti (li crea `snapper rollback`) | ultimi **4** | `SNAP_IMPORTANT` |
 | Orari, settimanali, mensili, annuali | nessuno | — |
 
-Il timer della timeline di Snapper è orario: lo script lo porta a una volta al giorno (drop-in `snapper-timeline.timer.d/90-fedora-guide.conf`, con `Persistent=true` per recuperare il giro saltato a PC spento). La pulizia (`snapper-cleanup.timer`) gira ogni ora e non tocca gli snapshot più giovani di un'ora: dopo una transazione dnf il limite può essere superato per poco. `home` non ha la timeline: solo gli snapshot fatti a mano. Le quote Btrfs restano spente (rallentano gli snapshot e qui non servono). Per altri valori: `sudo SNAP_DAILY=5 SNAP_NUMBER=10 bash scripts/09-btrfs-snapper.sh`.
-
-Verifica:
+`home` ha solo gli snapshot fatti a mano. Verifica:
 
 ```bash
 snapper ls
 snapper -c home ls
 ```
 
-I subvolumi della home (`games`, `steam`, `nvcache`, `appimages`, creati in [§2.5](#s2-5)) **non hanno una config Snapper**: stanno fuori da `root` e `home`, quindi restano esclusi senza ulteriori azioni ([§1.4](#s1-4)).
+<details id="s9-dettagli">
+<summary><b>Dettagli</b>: cosa configura lo script, submodule fissati a un commit, timer e pulizia, altri limiti, subvolumi esclusi</summary>
+<dl><dd>
+
+<details open>
+<summary>Cosa configura lo script</summary>
+
+> - **Snapper**, con le config `root` e `home`.
+> - **[grub-btrfs](https://github.com/Antynea/grub-btrfs)**, che permette di avviare uno snapshot direttamente dal menu di GRUB.
+> - **Gli hook DNF5 di [SysGuides](https://github.com/SysGuides/sysguides-snapper-fedora)**, che fanno gli snapshot prima e dopo ogni transazione.
+> - **Btrfs Assistant**, la GUI di gestione.
+
+</details>
+
+<details open>
+<summary>Niente codice scaricato mentre lo script gira</summary>
+
+> grub-btrfs (non pacchettizzato in Fedora) e gli hook di SysGuides sono submodule del repo in `vendor/`, fissati a un commit verificato ([§2.1](#s2-1), passo 3). Lo script fa gli stessi passi di `install.sh` di SysGuides senza lanciarlo, perché quello clonerebbe grub-btrfs da sé, senza versione fissata.
+>
+> Per aggiornarli: `git -C vendor/<nome> fetch && git -C vendor/<nome> checkout <commit>`, poi leggere le modifiche e fare commit del nuovo riferimento.
+
+</details>
+
+<details open>
+<summary>Timer e pulizia</summary>
+
+> Il timer della timeline di Snapper è orario: lo script lo porta a una volta al giorno (drop-in `snapper-timeline.timer.d/90-fedora-guide.conf`, con `Persistent=true` per recuperare il giro saltato a PC spento).
+>
+> La pulizia (`snapper-cleanup.timer`) gira ogni ora e non tocca gli snapshot più giovani di un'ora: dopo una transazione dnf il limite può essere superato per poco.
+>
+> Le quote Btrfs restano spente: rallentano gli snapshot e qui non servono.
+
+</details>
+
+<details open>
+<summary>Usare altri limiti</summary>
+
+> `sudo SNAP_DAILY=5 SNAP_NUMBER=10 bash scripts/09-btrfs-snapper.sh`.
+
+</details>
+
+<details open>
+<summary>Subvolumi esclusi</summary>
+
+> I subvolumi della home (`games`, `steam`, `nvcache`, `appimages`, creati in [§2.5](#s2-5)) **non hanno una config Snapper**: stanno fuori da `root` e `home`, quindi restano esclusi senza ulteriori azioni ([§1.4](#s1-4)).
+
+</details>
+
+<sub>*[ritorna ad inizio sezione](#s9-dettagli)*</sub>
+
+</dd></dl>
+</details>
 
 Script: [`scripts/09-btrfs-snapper.sh`](scripts/09-btrfs-snapper.sh)
 
