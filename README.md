@@ -2681,7 +2681,7 @@ Script: [`scripts/17-kde-session.sh`](scripts/17-kde-session.sh)
 
 ## 50. Gaming&nbsp;[↑](#indice)
 
-Uno script per programma (launcher e strumenti), `50-gaming--<nome>.sh`: sono indipendenti e si lanciano solo per quelli che servono. Steam ([§50.0.1](#s50-0-1)) va per primo, per questo il suo script ha il prefisso `0-1`: stabilisce la baseline Proton/32 bit e porta GameMode e MangoHud. Tutti insieme:
+Uno script per programma (launcher e strumenti), `50-gaming--<nome>.sh`: sono indipendenti e si lanciano solo per quelli che servono. Steam ([§50.0.1](#s50-0-1)) va per primo, perché porta la base Proton/32 bit, GameMode e MangoHud; nel ciclo "tutti insieme" parte già per primo:
 
 ```bash
 for s in scripts/50-gaming--*.sh; do sudo bash "$s"; done
@@ -2711,20 +2711,71 @@ I Flatpak arrivano da Flathub: ogni script lo attiva da solo se serve ([§16.0.1
 
 #### 50.0.1 Steam&nbsp;[↑](#indice)
 
+Prima servono i subvolumi della home ([§2.5](#s2-5)), il repo negativo17 ([§6](#s6)) e il driver NVIDIA ([§10](#s10)).
+
 ```bash
 sudo bash scripts/50-gaming--0-1-steam.sh
 ```
 
-Nativo da negativo17 ([§6](#s6)), mai Flatpak. Lo script installa anche GameMode e MangoHud. La libreria predefinita (`~/.local/share/Steam/steamapps`) è già un subvolume dedicato ([§1.4](#s1-4)): non serve aggiungere altre cartelle libreria.
+Installa Steam nativo da negativo17, mai Flatpak, con GameMode e MangoHud. Le impostazioni della cache degli shader valgono dal prossimo riavvio. La libreria predefinita (`~/.local/share/Steam/steamapps`) è già un subvolume dedicato ([§1.4](#s1-4)): non serve aggiungere altre cartelle.
 
-- Dall'aggiornamento stabile dell'11/11/2026 il **client Linux è a 64 bit** e gira in un container Steam Runtime. Le librerie a 32 bit restano obbligatorie (giochi a 32 bit, parti di Steam Runtime 1): il pacchetto `steam` porta le sue dipendenze i686, ma **non** `nvidia-driver-libs.i686`, che installa [§10](#s10). Senza, Steam dà "GLX error".
-- Il container usa le librerie NVIDIA dell'host: dopo un aggiornamento del driver va riavviato il sistema ([§10](#s10)).
+Poi, in Steam → *Impostazioni* → *Download* → *Pre-caching degli shader*, lascia **attivi** sia il pre-caching sia l'elaborazione in background degli shader Vulkan.
 
-**Cache degli shader.** Il driver NVIDIA tiene al massimo 1 GiB di shader compilati per cache: i giochi con molti shader lo superano, il driver sfoltisce e ricompila a ogni avvio (scatti, CPU al 100%, *Processing Vulkan shaders* ripetuto prima di ogni partita). Lo script installa [`configs/environment.d/90-nvidia-shader-cache.conf`](configs/environment.d/90-nvidia-shader-cache.conf) in `/etc/environment.d/`, che porta il limite a 10 GiB (`__GL_SHADER_DISK_CACHE_SIZE`) e spegne lo sfoltimento (`__GL_SHADER_DISK_CACHE_SKIP_CLEANUP=1`) per tutta la sessione, quindi anche per Lutris, Heroic e gli altri launcher: vale dal prossimo riavvio (uscire e rientrare non basta se il gestore systemd dell'utente resta attivo). Messe solo nelle opzioni di avvio di un gioco non sempre bastano: in alcune segnalazioni la cache veniva sfoltita lo stesso tra un avvio e l'altro.
+<details id="s50-0-1-dettagli">
+<summary><b>Dettagli</b>: librerie a 32 bit, limite della cache degli shader, pre-caching, dove stanno le cache, shader elaborati a ogni avvio</summary>
+<dl><dd>
 
-In Steam → *Impostazioni* → *Download* → *Pre-caching degli shader* lascia **attivi** sia il pre-caching sia l'elaborazione in background degli shader Vulkan: Steam scarica le pipeline Vulkan registrate da altri giocatori (Fossilize) e le compila in locale per la tua GPU e il tuo driver prima del lancio: è il passo *Processing Vulkan shaders*. Con il pre-caching attivo la cache di ogni gioco Steam sta in `steamapps/shadercache/<appid>`, cioè nel subvolume `steam`, fuori da snapshot e backup ([§1.4](#s1-4)). Per i giochi fuori da Steam il driver usa `~/.cache/nvidia`, che è il subvolume `nvcache` ([§1.4](#s1-4)), anch'esso fuori da snapshot e backup; i launcher Flatpak usano la propria cache in `~/.var/app/<id>/cache`, da escludere dai backup ([§15](#s15)).
+<details open>
+<summary>Client a 64 bit, librerie a 32 bit</summary>
 
-Se un gioco elabora gli shader a ogni avvio anche con il limite alzato, spegni il pre-caching: Steam non indica più al driver la sua cartella, e ogni gioco compila i propri shader una volta sola al primo avvio, in `~/.cache/nvidia` (subvolume `nvcache`). Su NVIDIA è un problema noto e ancora aperto ([steam-for-linux#11392](https://github.com/ValveSoftware/steam-for-linux/issues/11392), con segnalazioni di ottobre 2026 su RTX 5080 e Fedora). Il pre-caching vale per tutti i giochi, non per uno solo.
+> Dall'aggiornamento stabile dell'11/11/2026 il **client Linux è a 64 bit** e gira in un container Steam Runtime. Le librerie a 32 bit restano obbligatorie (giochi a 32 bit, parti di Steam Runtime 1): il pacchetto `steam` porta le sue dipendenze i686, ma **non** `nvidia-driver-libs.i686`, che installa [§10](#s10). Senza, Steam dà "GLX error".
+>
+> Il container usa le librerie NVIDIA dell'host: dopo un aggiornamento del driver va riavviato il sistema ([§10](#s10)).
+
+</details>
+
+<details open>
+<summary>Limite della cache degli shader</summary>
+
+> Il driver NVIDIA tiene al massimo 1 GiB di shader compilati per cache. I giochi con molti shader lo superano: il driver sfoltisce e ricompila a ogni avvio (scatti, CPU al 100%, *Processing Vulkan shaders* ripetuto prima di ogni partita).
+>
+> Lo script installa [`configs/environment.d/90-nvidia-shader-cache.conf`](configs/environment.d/90-nvidia-shader-cache.conf) in `/etc/environment.d/`: porta il limite a 10 GiB (`__GL_SHADER_DISK_CACHE_SIZE`) e spegne lo sfoltimento (`__GL_SHADER_DISK_CACHE_SKIP_CLEANUP=1`) per tutta la sessione, quindi anche per Lutris, Heroic e gli altri launcher. Vale dal prossimo riavvio: uscire e rientrare non basta se il gestore systemd dell'utente resta attivo.
+>
+> Messe solo nelle opzioni di avvio di un gioco non sempre bastano: in alcune segnalazioni la cache veniva sfoltita lo stesso tra un avvio e l'altro.
+
+</details>
+
+<details open>
+<summary>Cosa fa il pre-caching</summary>
+
+> Steam scarica le pipeline Vulkan registrate da altri giocatori (Fossilize) e le compila in locale per la tua GPU e il tuo driver prima del lancio: è il passo *Processing Vulkan shaders*.
+
+</details>
+
+<details open>
+<summary>Dove stanno le cache</summary>
+
+> | Giochi | Cartella | Fuori da snapshot e backup |
+> |---|---|---|
+> | Steam, con il pre-caching attivo | `steamapps/shadercache/<appid>` | sì: subvolume `steam` ([§1.4](#s1-4)) |
+> | Fuori da Steam | `~/.cache/nvidia` | sì: subvolume `nvcache` ([§1.4](#s1-4)) |
+> | Launcher Flatpak | `~/.var/app/<id>/cache` | da escludere a mano dai backup ([§15](#s15)) |
+
+</details>
+
+<details open>
+<summary><b>Problema:</b> se un gioco elabora gli shader a ogni avvio</summary>
+
+> Se succede anche con il limite alzato, spegni il pre-caching (vale per tutti i giochi, non per uno solo). Steam non indica più al driver la sua cartella, e ogni gioco compila i propri shader una volta sola al primo avvio, in `~/.cache/nvidia`.
+>
+> Su NVIDIA è un problema noto e ancora aperto ([steam-for-linux#11392](https://github.com/ValveSoftware/steam-for-linux/issues/11392), con segnalazioni di ottobre 2026 su RTX 5080 e Fedora).
+
+</details>
+
+<sub>*[ritorna ad inizio sezione](#s50-0-1-dettagli)*</sub>
+
+</dd></dl>
+</details>
 
 <a id="s50-1"></a>
 
@@ -2764,7 +2815,14 @@ Prefissi Wine isolati, uno per programma. Flatpak `com.usebottles.bottles`.
 sudo bash scripts/50-gaming--faugus.sh
 ```
 
-Avvia giochi Windows con umu-launcher (Proton fuori da Steam). Flatpak `io.github.Faugus.faugus-launcher`, che porta con sé umu-launcher. Il COPR `psychaos/faugus-launcher` non si usa: ha solo una build fc42, e il suo `umu-launcher` richiede Python 3.13, quindi su Fedora 45 non si installa.
+Avvia giochi Windows con umu-launcher (Proton fuori da Steam). Flatpak `io.github.Faugus.faugus-launcher`, che porta con sé umu-launcher.
+
+<details>
+<summary>Perché non il COPR</summary>
+
+> `psychaos/faugus-launcher` ha solo una build fc42, e il suo `umu-launcher` richiede Python 3.13: su Fedora 45 non si installa.
+
+</details>
 
 <a id="s50-5"></a>
 
@@ -2782,7 +2840,7 @@ Scarica e aggiorna versioni alternative di Proton, Wine, DXVK e VKD3D (es. Proto
 
 Niente script: sono impostazioni per gioco, in Steam → clic destro sul gioco → *Proprietà* → *Opzioni di avvio*. Le variabili vanno prima di `%command%`, i programmi che avvolgono il gioco subito prima.
 
-**Base.** GameMode e MangoHud li installa [§50.0.1](#s50-0-1):
+**Base**, con GameMode e MangoHud di [§50.0.1](#s50-0-1):
 
 ```text
 gamemoderun mangohud %command%
@@ -2790,32 +2848,66 @@ gamemoderun mangohud %command%
 
 GameMode alza le prestazioni di CPU e processo solo mentre il gioco gira. MangoHud mostra FPS, tempo di frame e temperature: si nasconde e si mostra con **Shift destro + F12**.
 
-**Quale Proton.** Il Proton di Valve (quello predefinito di Steam) va bene per la maggior parte dei giochi. **GE-Proton**, scaricato con ProtonPlus ([§50.5](#s50-5)) e scelto per gioco in *Proprietà* → *Compatibilità*, serve per due cose che il Proton di Valve non documenta: l'HDR con il driver Wayland e l'aggiornamento automatico del DLSS.
-
-**NVAPI (DLSS, Reflex) è già attivo.** Il Proton di Valve offre solo l'opzione per spegnerlo (`PROTON_DISABLE_NVAPI`): le vecchie `PROTON_ENABLE_NVAPI=1` e `DXVK_ENABLE_NVAPI=1` che si trovano nelle guide non servono.
-
-**NTSync è già attivo.** È la sincronizzazione dei thread di Windows fatta dal kernel invece che da Wine: meno lavoro per la CPU e tempi di frame più regolari. Lo usano sia il Proton di Valve sia GE-Proton, appena trovano `/dev/ntsync`. Il modulo lo carica all'avvio `ntsync-autoload`, che arriva con Steam ([§50.0.1](#s50-0-1)); lo script lo carica anche subito, senza aspettare il riavvio, e `99-verify.sh` controlla che il device sia apribile dal tuo utente. Se un gioco ha problemi, `PROTON_NO_NTSYNC=1 %command%` lo spegne per quel gioco.
-
-**HDR nei giochi.** Con GE-Proton l'HDR passa dal driver Wayland di Wine e viene rilevato da solo: serve l'HDR acceso in Plasma su quel monitor ([§12.2](#s12-2)) e un gioco che lo supporti (DirectX 11 tramite DXVK, DirectX 12 tramite VKD3D-Proton):
+**HDR.** Servono GE-Proton ([§50.5](#s50-5)), l'HDR acceso in Plasma su quel monitor ([§12.2](#s12-2)) e un gioco che lo supporti (DirectX 11 tramite DXVK, DirectX 12 tramite VKD3D-Proton). Passa dal driver Wayland di Wine e viene rilevato da solo:
 
 ```text
 PROTON_ENABLE_WAYLAND=1 gamemoderun mangohud %command%
 ```
 
-Le vecchie `PROTON_ENABLE_HDR=1` e `PROTON_USE_HDR=1` non servono più. `DXVK_NO_HDR=1` nasconde l'HDR al gioco, se ne sbaglia la resa.
+Le variabili disponibili, da usare solo se servono:
 
 | Variabile | Proton | Effetto |
 |---|---|---|
 | `PROTON_ENABLE_WAYLAND=1` | GE-Proton | driver Wayland di Wine: finestra nativa Wayland e HDR |
 | `PROTON_DLSS_UPGRADE=1` | GE-Proton | scarica e usa le DLL DLSS più recenti; con un valore (es. `="310.2"`) una versione precisa |
 | `PROTON_ENABLE_NGX_UPDATER=1` | GE-Proton | con driver R620 o successivi lascia aggiornare il DLSS all'updater NGX del driver |
-| `PROTON_NO_NTSYNC=1` | entrambi | spegne NTSync per quel gioco |
+| `PROTON_NO_NTSYNC=1` | entrambi | spegne NTSync per quel gioco, se dà problemi |
 | `PROTON_DISABLE_NVAPI=1` | entrambi | spegne NVAPI, per i rari giochi che si bloccano con DLSS o Reflex |
-| `DXVK_NO_HDR=1` | entrambi | non annuncia l'HDR al gioco |
+| `DXVK_NO_HDR=1` | entrambi | nasconde l'HDR al gioco, se ne sbaglia la resa |
 
-Fonti: README di [Proton](https://github.com/ValveSoftware/Proton) e di [GE-Proton](https://github.com/GloriousEggroll/proton-ge-custom) (GE-Proton 11-15, novembre 2026). Le variabili cambiano spesso tra una versione e l'altra: in caso di dubbio fa fede il README della versione in uso.
+Cambiano spesso tra una versione e l'altra: in caso di dubbio fa fede il README della versione in uso, [Proton](https://github.com/ValveSoftware/Proton) o [GE-Proton](https://github.com/GloriousEggroll/proton-ge-custom) (qui GE-Proton 11-15, novembre 2026).
 
-**gamescope** (opzionale, non installato dagli script) è il compositor di Valve, quello di Steam Deck: avvia il gioco in una finestra a risoluzione e refresh fissati, con un suo HDR. Serve solo se un gioco non gestisce bene risoluzione o refresh. `sudo dnf install gamescope`; il pacchetto Fedora ha già il permesso per la priorità in tempo reale (`--rt`), quindi niente `setcap`. Opzioni di lancio, per esempio: `gamescope -W 3840 -H 2160 -r 240 --hdr-enabled -- %command%`. Dentro gamescope non si aggiunge `PROTON_ENABLE_WAYLAND`.
+<details id="s50-6-dettagli">
+<summary><b>Dettagli</b>: quale Proton, variabili che non servono più, NTSync, gamescope</summary>
+<dl><dd>
+
+<details open>
+<summary>Quale Proton</summary>
+
+> Il Proton di Valve (quello predefinito di Steam) va bene per la maggior parte dei giochi. **GE-Proton**, scaricato con ProtonPlus ([§50.5](#s50-5)) e scelto per gioco in *Proprietà* → *Compatibilità*, serve per due cose che il Proton di Valve non documenta: l'HDR con il driver Wayland e l'aggiornamento automatico del DLSS.
+
+</details>
+
+<details open>
+<summary>Variabili delle vecchie guide che non servono più</summary>
+
+> - `PROTON_ENABLE_NVAPI=1` e `DXVK_ENABLE_NVAPI=1`: NVAPI (DLSS, Reflex) è già attivo. Il Proton di Valve offre solo l'opzione per spegnerlo.
+> - `PROTON_ENABLE_HDR=1` e `PROTON_USE_HDR=1`: con il driver Wayland l'HDR viene rilevato da solo.
+
+</details>
+
+<details open>
+<summary>NTSync</summary>
+
+> È la sincronizzazione dei thread di Windows fatta dal kernel invece che da Wine: meno lavoro per la CPU e tempi di frame più regolari. È già attivo: lo usano sia il Proton di Valve sia GE-Proton, appena trovano `/dev/ntsync`.
+>
+> Il modulo lo carica all'avvio `ntsync-autoload`, che arriva con Steam ([§50.0.1](#s50-0-1)); lo script lo carica anche subito, senza aspettare il riavvio, e `99-verify.sh` controlla che il device sia apribile dal tuo utente.
+
+</details>
+
+<details open>
+<summary>gamescope (opzionale, non installato dagli script)</summary>
+
+> È il compositor di Valve, quello di Steam Deck: avvia il gioco in una finestra a risoluzione e refresh fissati, con un suo HDR. Serve solo se un gioco non gestisce bene risoluzione o refresh.
+>
+> Si installa con `sudo dnf install gamescope`; il pacchetto Fedora ha già il permesso per la priorità in tempo reale (`--rt`), quindi niente `setcap`. Opzioni di lancio, per esempio: `gamescope -W 3840 -H 2160 -r 240 --hdr-enabled -- %command%`. Dentro gamescope non si aggiunge `PROTON_ENABLE_WAYLAND`.
+
+</details>
+
+<sub>*[ritorna ad inizio sezione](#s50-6-dettagli)*</sub>
+
+</dd></dl>
+</details>
 
 <a id="s50-7"></a>
 
@@ -2825,31 +2917,69 @@ Fonti: README di [Proton](https://github.com/ValveSoftware/Proton) e di [GE-Prot
 sudo bash scripts/50-gaming--ludusavi.sh
 ```
 
-Copia i salvataggi dei giochi in una cartella di backup, riconoscendoli dal database di PCGamingWiki: compresi quelli nei prefissi Proton di `steamapps/compatdata` e di Heroic e Lutris, che stanno nei subvolumi esclusi da snapshot e backup ([§1.4](#s1-4)). Flatpak `com.github.mtkennerly.ludusavi`, con accesso a tutta la home.
+Copia i salvataggi dei giochi in una cartella di backup. Serve perché molti stanno nei prefissi Proton (`steamapps/compatdata`, Heroic, Lutris), nei subvolumi esclusi da snapshot e backup ([§1.4](#s1-4)).
 
-- Al primo avvio scegli la cartella di backup: nella home, ma **fuori** da `~/Games` e da `~/.local/share/Steam/steamapps`, così i backup di [§15](#s15) la includono.
-- Nella scheda delle cartelle (*roots*) controlla che ci siano Steam (`~/.local/share/Steam`), Heroic e Lutris: Ludusavi le cerca da solo al primo avvio, ma non sempre le trova tutte.
-- Serve anche a ripristinare i salvataggi dopo una reinstallazione o su un altro PC.
+1. Al primo avvio scegli la cartella di backup: nella home, ma **fuori** da `~/Games` e da `~/.local/share/Steam/steamapps`, così i backup di [§15](#s15) la includono.
+2. Nella scheda delle cartelle (*roots*) controlla che ci siano Steam (`~/.local/share/Steam`), Heroic e Lutris: Ludusavi le cerca da solo, ma non sempre le trova tutte.
+3. Lancia il backup a mano dall'interfaccia, oppure da terminale (anche da un timer systemd dell'utente, se lo vuoi periodico):
 
-Il backup si lancia a mano dall'interfaccia, oppure da terminale con `flatpak run com.github.mtkennerly.ludusavi backup --force`, anche da un timer systemd dell'utente se lo vuoi periodico.
+   ```bash
+   flatpak run com.github.mtkennerly.ludusavi backup --force
+   ```
+
+Ludusavi serve anche a ripristinare i salvataggi dopo una reinstallazione o su un altro PC. Li riconosce dal database di PCGamingWiki. Flatpak `com.github.mtkennerly.ludusavi`, con accesso a tutta la home.
 
 <a id="s50-8"></a>
 
 ### 50.8 Epic Games Launcher&nbsp;[↑](#indice)
 
+Il nuovo launcher di Epic gira **nativo su Linux**, in anteprima ([launcher.epicgames.com](https://launcher.epicgames.com/)). Serve per Fortnite e gli altri giochi con Easy Anti-Cheat v2, insieme al kernel OGC ([§51](#s51)); per il resto della libreria Epic resta Heroic ([§50.2](#s50-2)).
+
+Dal tuo terminale, **dopo Gear Lever ([§16.9](#s16-9))**:
+
 ```bash
 sudo bash scripts/50-gaming--epic.sh
 ```
 
-Il nuovo Epic Games Launcher gira **nativo su Linux**, in anteprima ([launcher.epicgames.com](https://launcher.epicgames.com/)): Epic lo distribuisce come `.deb` per Ubuntu e Debian e come **AppImage** per Fedora 43 o successive, niente RPM né Flatpak. Serve per Fortnite e gli altri giochi con Easy Anti-Cheat v2; per il resto della libreria Epic resta Heroic ([§50.2](#s50-2)).
+Trovi *Epic Games Launcher* nel menu Giochi; si aggiorna da Gear Lever, su richiesta.
 
-Lo script va lanciato con `sudo` dal tuo terminale, dopo Gear Lever ([§16.9](#s16-9)). Scarica l'AppImage dall'URL di Epic, solo in HTTPS e solo dai domini `epicgames.com` (Epic non pubblica firme né checksum: lo script ne stampa lo SHA-256), controlla che sia davvero un AppImage e lo integra con Gear Lever: il file va in `~/AppImages` ([§1.4](#s1-4)), la voce *Epic Games Launcher* nel menu Giochi, con il protocollo `com.epicgames.launcher://` che serve per tornare al launcher dopo il login nel browser. Come sorgente degli aggiornamenti imposta in Gear Lever l'URL di download di Epic: si aggiorna da Gear Lever, su richiesta. Rilanciato, se è già integrato non fa nulla. Il runtime dell'AppImage è statico: `fuse-libs` ([§16.9](#s16-9)) non gli serve.
+**Al primo avvio di un gioco protetto** Epic chiede di installare il proprio servizio anti-cheat di sistema: accetta lì, non usare installatori trovati altrove e non avviare il launcher come root. EAC v2 su Linux è in beta.
 
-Per giocare con EAC v2 serve il kernel OGC, con Secure Boot e TPM attivi e senza MOK personali: è tutto in [§51](#s51). Al primo avvio di un gioco protetto Epic chiede di installare il proprio servizio anti-cheat di sistema: accetta lì, non usare installatori trovati altrove e non avviare il launcher come root. EAC v2 su Linux è in beta.
+<details id="s50-8-dettagli">
+<summary><b>Dettagli</b>: download e integrazione, giochi Windows, disinstallazione</summary>
+<dl><dd>
 
-**Giochi Windows.** Il launcher non contiene Wine né Proton, ma gestisce da solo lo strato di compatibilità: al primo gioco Windows chiede il consenso e scarica **GE-Proton** dalle release GitHub, in una versione scelta e fissata da Epic (dalla 0.129.0 è GE-Proton 11-14), controlla l'archivio con SHA-512 e lo tiene in `~/.local/share/com.epicgames.eglv2/compat/runtime`, aggiornandolo poi in background. Non si sceglie la versione dall'app e non va installato nulla a mano: né Proton da ProtonPlus ([§50.5](#s50-5)) né umu. Al sistema servono solo i driver Vulkan anche a 32 bit (`vulkan-loader.i686` e `nvidia-driver-libs.i686`, già installati dallo Steam del [§50.0.1](#s50-0-1)): lo script avvisa se mancano.
+<details open>
+<summary>Download e integrazione</summary>
 
-**Disinstallazione:** `sudo EPIC_REMOVE=1 bash scripts/50-gaming--epic.sh` toglie la voce dal menu e cancella l'AppImage; dati e giochi installati restano nella home.
+> Epic distribuisce il launcher come `.deb` per Ubuntu e Debian e come **AppImage** per Fedora 43 o successive, niente RPM né Flatpak. Non pubblica firme né checksum: lo script lo scarica solo in HTTPS e solo dai domini `epicgames.com`, ne stampa lo SHA-256 e controlla che sia davvero un AppImage.
+>
+> Poi lo integra con Gear Lever: il file va in `~/AppImages` ([§1.4](#s1-4)), con la voce di menu, il protocollo `com.epicgames.launcher://` (serve per tornare al launcher dopo il login nel browser) e l'URL di download di Epic come sorgente degli aggiornamenti. Rilanciato, se è già integrato non fa nulla.
+>
+> Il runtime dell'AppImage è statico: `fuse-libs` ([dettagli della §16.9](#s16-9-dettagli)) non gli serve.
+
+</details>
+
+<details open>
+<summary>Giochi Windows</summary>
+
+> Non va installato nulla a mano, né Proton da ProtonPlus ([§50.5](#s50-5)) né umu. Il launcher non contiene Wine né Proton, ma al primo gioco Windows chiede il consenso e scarica **GE-Proton** dalle release GitHub, in una versione scelta e fissata da Epic (dalla 0.129.0 è GE-Proton 11-14). Controlla l'archivio con SHA-512, lo tiene in `~/.local/share/com.epicgames.eglv2/compat/runtime` e lo aggiorna in background; la versione non si sceglie dall'app.
+>
+> Al sistema servono solo i driver Vulkan anche a 32 bit (`vulkan-loader.i686` e `nvidia-driver-libs.i686`, già installati per Steam, [§50.0.1](#s50-0-1)): lo script avvisa se mancano.
+
+</details>
+
+<details open>
+<summary>Disinstallazione</summary>
+
+> `sudo EPIC_REMOVE=1 bash scripts/50-gaming--epic.sh` toglie la voce dal menu e cancella l'AppImage; dati e giochi installati restano nella home.
+
+</details>
+
+<sub>*[ritorna ad inizio sezione](#s50-8-dettagli)*</sub>
+
+</dd></dl>
+</details>
 
 Script: [`scripts/50-gaming--*.sh`](scripts/) (uno per programma, vedi tabella; [§50.6](#s50-6) non ha script)
 
@@ -2859,7 +2989,7 @@ Script: [`scripts/50-gaming--*.sh`](scripts/) (uno per programma, vedi tabella; 
 
 ## 51. Kernel Gaming OGC per EPIC EACv2&nbsp;[↑](#indice)
 
-Serve **solo per i giochi con Easy Anti-Cheat v2**, come Fortnite. EAC v2 accetta un avvio solo se conosce chi ha firmato kernel e moduli. Il kernel CachyOS ([§11](#s11)) e il modulo NVIDIA di DKMS ([§10](#s10)) sono firmati con la chiave personale, quindi non vanno bene.
+Serve **solo per i giochi con Easy Anti-Cheat v2**, come Fortnite. EAC v2 accetta un avvio solo se conosce chi ha firmato kernel e moduli, quindi il kernel CachyOS ([§11](#s11)) e il modulo NVIDIA di DKMS ([§10](#s10)), firmati con la chiave personale, non vanno bene.
 
 La soluzione è un secondo kernel, da scegliere in GRUB quando si vuole giocare: **OGC** (Open Gaming Collective, lo stesso di Bazzite) con il suo modulo NVIDIA, entrambi firmati da Universal Blue con la chiave *ublue kernel*. CachyOS resta il predefinito. A differenza del kernel EAC di Nobara, OGC ha SELinux: nessun relabel al ritorno su CachyOS.
 
@@ -2903,17 +3033,32 @@ L'ordine dei primi due passi si può invertire: lo script avvisa se trova MOK ch
 
 ### 51.3 Cosa imposta lo script&nbsp;[↑](#indice)
 
-**Provenienza.** Scarica l'immagine `ghcr.io/ublue-os/akmods-nvidia-open:ogc-45-…` (senza driver NVIDIA, `akmods:ogc-45-…`) e la accetta solo se la firma sigstore è valida per la chiave pubblica di Universal Blue, verificata da `skopeo`. Chiave e certificato *ublue kernel* vengono dal repo [ublue-os/akmods](https://github.com/ublue-os/akmods) e devono coincidere con gli SHA-256 fissati nello script. Prima di installare controlla che `vmlinuz` e `nvidia.ko` siano firmati con *ublue kernel*. Gli RPM non hanno una firma GPG propria: la garanzia è la firma dell'immagine.
+Installa kernel e modulo NVIDIA già firmati, dopo averne verificato la provenienza, e adatta il sistema perché convivano con quelli di tutti i giorni.
 
-| Cosa | Impostazione | Perché |
-|---|---|---|
-| Riga di comando, solo voce OGC | `iommu.passthrough=0 intel_iommu=on sysctl.kernel.kexec_load_disabled=1` | li chiede EAC, `intel_iommu` anche su AMD; `lockdown=integrity` c'è già ([§11.5](#s11-5)) |
-| Driver NVIDIA | versione bloccata con `dnf versionlock` su `nvidia-kmod-common` | il modulo OGC e il driver di negativo17 ([§10](#s10)) devono avere la stessa versione, o nell'avvio OGC la GPU non parte |
-| DKMS | kernel OGC esclusi (`/etc/kernel/install.d/40-dkms.install` e un drop-in di `dkms.service`) | non hanno header e il loro modulo è già pronto |
-| mcelog | servizio saltato con OGC, sugli AMD Zen | OGC crea `/dev/mcelog`, ma `mcelog` non supporta quei processori |
-| Limite dei kernel | `installonly_limit=5` (`/etc/dnf/libdnf5.conf.d/91-ogc-kernel.conf`) | il pacchetto si chiama `kernel` come quello Fedora: con il limite di default (3) verrebbe rimosso dopo due aggiornamenti |
-
+> [!WARNING]
 > **Non installare `kernel-devel` di OGC:** DKMS compilerebbe un secondo `nvidia.ko` firmato con la chiave personale, che EAC non accetta.
+
+<details>
+<summary>Provenienza e controlli</summary>
+
+> Lo script scarica l'immagine `ghcr.io/ublue-os/akmods-nvidia-open:ogc-45-…` (senza driver NVIDIA, `akmods:ogc-45-…`) e la accetta solo se la firma sigstore è valida per la chiave pubblica di Universal Blue, verificata da `skopeo`.
+>
+> Chiave e certificato *ublue kernel* vengono dal repo [ublue-os/akmods](https://github.com/ublue-os/akmods) e devono coincidere con gli SHA-256 fissati nello script. Prima di installare controlla che `vmlinuz` e `nvidia.ko` siano firmati con *ublue kernel*. Gli RPM non hanno una firma GPG propria: la garanzia è la firma dell'immagine.
+
+</details>
+
+<details>
+<summary>Impostazioni, una per una</summary>
+
+> | Cosa | Impostazione | Perché |
+> |---|---|---|
+> | Riga di comando, solo voce OGC | `iommu.passthrough=0 intel_iommu=on sysctl.kernel.kexec_load_disabled=1` | li chiede EAC, `intel_iommu` anche su AMD; `lockdown=integrity` c'è già ([§11.5](#s11-5)) |
+> | Driver NVIDIA | versione bloccata con `dnf versionlock` su `nvidia-kmod-common` | il modulo OGC e il driver di negativo17 ([§10](#s10)) devono avere la stessa versione, o nell'avvio OGC la GPU non parte |
+> | DKMS | kernel OGC esclusi (`/etc/kernel/install.d/40-dkms.install` e un drop-in di `dkms.service`) | non hanno header e il loro modulo è già pronto |
+> | mcelog | servizio saltato con OGC, sugli AMD Zen | OGC crea `/dev/mcelog`, ma `mcelog` non supporta quei processori |
+> | Limite dei kernel | `installonly_limit=5` (`/etc/dnf/libdnf5.conf.d/91-ogc-kernel.conf`) | il pacchetto si chiama `kernel` come quello Fedora: con il limite di default (3) verrebbe rimosso dopo due aggiornamenti |
+
+</details>
 
 <a id="s51-4"></a>
 
@@ -2927,17 +3072,24 @@ sudo grub2-reboot "$(cat /etc/machine-id)-<versione>" && sudo systemctl reboot
 
 Lo script stampa il comando già completo. Il riavvio successivo torna su CachyOS.
 
-**Aggiornare.** `dnf upgrade` non aggiorna né il kernel OGC né il driver NVIDIA, che resta bloccato. Rilancia ogni tanto lo script: installa l'ultima versione OGC, toglie le precedenti e aggiorna insieme il driver. Se Universal Blue non ha ancora pubblicato il modulo per la versione nuova di negativo17, si ferma: riprova più avanti. Per una versione precisa: `sudo OGC_TAG=ogc-45-<versione>.x86_64 bash scripts/51-ogc-kernel.sh`.
+**Aggiornare.** `dnf upgrade` non aggiorna né il kernel OGC né il driver NVIDIA, che resta bloccato: **rilancia ogni tanto lo script**. Installa l'ultima versione OGC, toglie le precedenti e aggiorna insieme il driver. Se Universal Blue non ha ancora pubblicato il modulo per la versione nuova di negativo17, si ferma: riprova più avanti.
 
-**Se EAC rifiuta l'avvio**, controlla nell'ordine:
+Per una versione precisa: `sudo OGC_TAG=ogc-45-<versione>.x86_64 bash scripts/51-ogc-kernel.sh`.
 
-```bash
-uname -r                                     # deve contenere "ogc"
-mokutil --sb-state                           # SecureBoot enabled
-ls /dev/tpmrm0                               # TPM 2.0 presente
-mokutil --list-enrolled | grep 'Subject:'    # solo fedoraca e ublue kernel
-modinfo -F signer nvidia                     # ublue kernel
-```
+<details>
+<summary><b>Problema:</b> se EAC rifiuta l'avvio</summary>
+
+> Controlla nell'ordine:
+>
+> ```bash
+> uname -r                                     # deve contenere "ogc"
+> mokutil --sb-state                           # SecureBoot enabled
+> ls /dev/tpmrm0                               # TPM 2.0 presente
+> mokutil --list-enrolled | grep 'Subject:'    # solo fedoraca e ublue kernel
+> modinfo -F signer nvidia                     # ublue kernel
+> ```
+
+</details>
 
 <a id="s51-5"></a>
 
@@ -2969,47 +3121,57 @@ Lo script legge e basta, non modifica nulla. Per ogni controllo stampa una riga:
 - `[ERR ]`: il sistema è diverso da così. Lo script conta gli errori e, se ce n'è almeno uno, esce con codice 1;
 - `[NOTA]`: da guardare, ma non è un guasto: riavvio in sospeso dopo un aggiornamento, file `.rpmnew`/`.rpmsave` in `/etc`, unità utente fallite, avvisi di `virt-host-validate`.
 
-I componenti opzionali (swap su disco [§2.4](#s2-4), KeePassXC come portachiavi [§5.1.1](#s5-1-1), font [§16.0.2](#s16-0-2), gaming [§50](#s50), kernel OGC [§51](#s51), virtualizzazione [§14](#s14)) si controllano solo se installati. La sezione NVIDIA si salta se non c'è una scheda NVIDIA, per esempio in una VM di prova. Con `sudo VERBOSE=1 bash scripts/99-verify.sh` lo script stampa anche l'output completo di `lsblk`, `snapper ls`, `nvidia-smi`, `dkms status` e `virt-host-validate`.
+<details>
+<summary>Componenti opzionali e output completo</summary>
 
-La tabella elenca i comandi per ripetere a mano ogni controllo:
+> I componenti opzionali (swap su disco [§2.4](#s2-4), KeePassXC come portachiavi [§5.1.1](#s5-1-1), font [§16.0.2](#s16-0-2), gaming [§50](#s50), kernel OGC [§51](#s51), virtualizzazione [§14](#s14)) si controllano solo se installati. La sezione NVIDIA si salta se non c'è una scheda NVIDIA, per esempio in una VM di prova.
+>
+> Con `sudo VERBOSE=1 bash scripts/99-verify.sh` lo script stampa anche l'output completo di `lsblk`, `snapper ls`, `nvidia-smi`, `dkms status` e `virt-host-validate`.
 
-| Area | Comando | Atteso |
-|---|---|---|
-| Btrfs | `lsblk -f` | `btrfs` su `nvme1n1p2`, subvolumi montati, nessuna `/boot` separata |
-| Mount | `findmnt --verify`, `findmnt --mountpoint <percorso>` | ogni riga di `/etc/fstab` montata, salvo swap e `noauto` |
-| Snapper | `snapper ls && snapper -c home ls` | configurazioni `root`/`home` attive ([§9](#s9)) |
-| Swap | `swapon --show` | `/dev/zram0` con priorità 100; se hai fatto [§2.4](#s2-4), anche `/var/swap/swapfile` con priorità più bassa |
-| Subvolumi della home | `findmnt --mountpoint ~/Games`, `findmnt --mountpoint ~/.local/share/Steam/steamapps`, `findmnt --mountpoint ~/.cache/nvidia`, `findmnt --mountpoint ~/AppImages` (uno alla volta: con due argomenti `findmnt` li legge come sorgente e destinazione) | montati da `[/users/<utente>/games]`, `[/users/<utente>/steam]`, `[/users/<utente>/nvcache]` e `[/users/<utente>/appimages]`; i primi tre con `chattr +C` ([§1.4](#s1-4)) |
-| Secure Boot | `mokutil --sb-state` | `SecureBoot enabled` |
-| Chiave personale | `mokutil --test-key /var/lib/dkms/mok.pub` | `is already enrolled` (MOK) o `is already in db` ([§7.3](#s7-3)); se manca dopo un aggiornamento del BIOS: [§7.1](#s7-1) |
-| Chiavi Microsoft 2023 | `mokutil --kek`, `mokutil --db` | `Microsoft Corporation KEK 2K CA 2023` e `Microsoft UEFI CA 2023`; se mancano è solo una nota ([§7.2](#s7-2)) |
-| SELinux | `getenforce`, `getsebool domain_kernel_load_modules` | `Enforcing`, `on` ([§11](#s11)) |
-| inotify | `sysctl fs.inotify.max_user_instances` | `256` ([§3](#s3)) |
-| Protezione da ptrace | `sysctl kernel.yama.ptrace_scope` | `1`; se è `0` è solo una nota ([§3.2](#s3-2)) |
-| Orologio | `timedatectl` | `RTC in local TZ: no`: orologio hardware in UTC, come Windows ([§1.1](#s1-1)) |
-| Portachiavi di Brave | `grep -- --password-store ~/.local/share/applications/brave-origin.desktop`, `busctl --user status org.freedesktop.secrets` | solo se hai fatto [§5.1.1](#s5-1-1): opzioni presenti, database esistente, e il Secret Service (se attivo) in mano a `keepassxc` |
-| Formati regionali | `localectl status` | `LANG` inglese, `LC_TIME` = `en_GB.UTF-8`, `LC_MONETARY`, `LC_PAPER`, ecc. = `it_IT.UTF-8` ([§4](#s4)) |
-| Repository | `fedora-third-party query`, `rpm -q rpmfusion-free-release` | repo di terze parti disattivati, RPM Fusion assente, `excludepkgs` su `fedora-multimedia` ([§6](#s6)) |
-| COPR | `grep -r includepkgs /etc/dnf/repos.override.d` | una riga `includepkgs` per ogni COPR attivo ([§6](#s6)) |
-| Codec | `rpm -q ffmpeg --qf '%{vendor}'` | `negativo17.org` |
-| GPU | `nvidia-smi` | driver e RTX 5080 rilevati |
-| Modulo NVIDIA | `dkms status`, `modinfo -k <kernel> -F license nvidia`, `modinfo -k <kernel> -F signer nvidia` | `Dual MIT/GPL` e signer = CN della chiave personale per il kernel in esecuzione e per quello del prossimo avvio (`grubby --default-kernel`), che deve esserci **prima** di riavviare ([§10](#s10)) |
-| Driver caricato | `cat /sys/module/nvidia/version`, `modinfo -F version nvidia` | stessa versione; se diversa, il driver è stato aggiornato e manca il riavvio |
-| Sospensione NVIDIA | `grep -E 'PreserveVideo|TemporaryFile' /proc/driver/nvidia/params`, `df -h /var/tmp` | `PreserveVideoMemoryAllocations: 1`, `TemporaryFilePath: "/var/tmp"`, almeno 17 GB liberi ([§10](#s10)) |
-| VA-API | `rpm -q libva-nvidia-driver`, `vainfo` | pacchetto installato, `VA-API NVDEC driver` con l'elenco dei profili ([§10](#s10)) |
-| Riga di comando | `cat /proc/cmdline` | contiene `rd.driver.blacklist=nouveau`, nessun `nomodeset` ([§10](#s10)) |
-| Flathub | `flatpak remotes` | `flathub` presente, non `disabled` ([§16.0.1](#s16-0-1)) |
-| Font | `fc-match 'Times New Roman'`, `fc-match Calibri` | `Times.ttf`, `Carlito` ([§16.0.2](#s16-0-2)) |
-| Kernel | `uname -r`, `grubby --default-kernel` | kernel CachyOS attivo (o stock in fallback); predefinito l'ultimo CachyOS installato, con [§11.B](#s11-b) l'ultimo che contiene `platform` ([§11](#s11)) |
-| Kernel OGC | `mokutil --list-enrolled \| grep 'Subject:'` | solo se hai fatto [§51](#s51): `ublue kernel` presente e nessuna MOK personale (è una nota: gli altri kernel funzionano comunque) |
-| Lockdown | `cat /sys/kernel/security/lockdown` | `[integrity]` su tutti i kernel ([§11.5](#s11-5)) |
-| zswap | `cat /sys/module/zswap/parameters/enabled` | `N` su entrambi i kernel: lo swap è solo zram ([§11.6](#s11-6)) |
-| Firma kernel CachyOS | `sudo sbverify --cert /var/lib/dkms/mok.pem /boot/vmlinuz-<versione-cachyos>` | `Signature verification OK` per ogni kernel CachyOS ([§11](#s11)) |
-| Gaming | `rpm -q gamemode`, `ls -l /dev/ntsync` | GameMode installato (si attiva solo con un gioco in corso); `/dev/ntsync` presente e apribile dall'utente ([§50](#s50)) |
-| Virtualizzazione | `virt-host-validate qemu` | nessun `FAIL` ([§14](#s14)) |
-| Servizi falliti | `systemctl --failed`, `systemctl --user --failed` | vuoto (le unità utente fallite sono solo note, come le `drkonqi-coredump-processor@…` lasciate da un crash al logout: il crash si vede con `coredumpctl list`) |
-| Configurazioni | `sudo find /etc -name '*.rpmnew' -o -name '*.rpmsave'` | idealmente vuoto: altrimenti confronta e unisci a mano |
-| Riavvio | `dnf needs-restarting` | nessun riavvio richiesto |
+</details>
+
+<details>
+<summary>Ripetere a mano ogni controllo: comandi e risultati attesi</summary>
+
+> | Area | Comando | Atteso |
+> |---|---|---|
+> | Btrfs | `lsblk -f` | `btrfs` su `nvme1n1p2`, subvolumi montati, nessuna `/boot` separata |
+> | Mount | `findmnt --verify`, `findmnt --mountpoint <percorso>` | ogni riga di `/etc/fstab` montata, salvo swap e `noauto` |
+> | Snapper | `snapper ls && snapper -c home ls` | configurazioni `root`/`home` attive ([§9](#s9)) |
+> | Swap | `swapon --show` | `/dev/zram0` con priorità 100; se hai fatto [§2.4](#s2-4), anche `/var/swap/swapfile` con priorità più bassa |
+> | Subvolumi della home | `findmnt --mountpoint ~/Games`, `findmnt --mountpoint ~/.local/share/Steam/steamapps`, `findmnt --mountpoint ~/.cache/nvidia`, `findmnt --mountpoint ~/AppImages` (uno alla volta: con due argomenti `findmnt` li legge come sorgente e destinazione) | montati da `[/users/<utente>/games]`, `[/users/<utente>/steam]`, `[/users/<utente>/nvcache]` e `[/users/<utente>/appimages]`; i primi tre con `chattr +C` ([§1.4](#s1-4)) |
+> | Secure Boot | `mokutil --sb-state` | `SecureBoot enabled` |
+> | Chiave personale | `mokutil --test-key /var/lib/dkms/mok.pub` | `is already enrolled` (MOK) o `is already in db` ([§7.3](#s7-3)); se manca dopo un aggiornamento del BIOS: [§7.1](#s7-1) |
+> | Chiavi Microsoft 2023 | `mokutil --kek`, `mokutil --db` | `Microsoft Corporation KEK 2K CA 2023` e `Microsoft UEFI CA 2023`; se mancano è solo una nota ([§7.2](#s7-2)) |
+> | SELinux | `getenforce`, `getsebool domain_kernel_load_modules` | `Enforcing`, `on` ([§11](#s11)) |
+> | inotify | `sysctl fs.inotify.max_user_instances` | `256` ([§3](#s3)) |
+> | Protezione da ptrace | `sysctl kernel.yama.ptrace_scope` | `1`; se è `0` è solo una nota ([§3.2](#s3-2)) |
+> | Orologio | `timedatectl` | `RTC in local TZ: no`: orologio hardware in UTC, come Windows ([§1.1](#s1-1)) |
+> | Portachiavi di Brave | `grep -- --password-store ~/.local/share/applications/brave-origin.desktop`, `busctl --user status org.freedesktop.secrets` | solo se hai fatto [§5.1.1](#s5-1-1): opzioni presenti, database esistente, e il Secret Service (se attivo) in mano a `keepassxc` |
+> | Formati regionali | `localectl status` | `LANG` inglese, `LC_TIME` = `en_GB.UTF-8`, `LC_MONETARY`, `LC_PAPER`, ecc. = `it_IT.UTF-8` ([§4](#s4)) |
+> | Repository | `fedora-third-party query`, `rpm -q rpmfusion-free-release` | repo di terze parti disattivati, RPM Fusion assente, `excludepkgs` su `fedora-multimedia` ([§6](#s6)) |
+> | COPR | `grep -r includepkgs /etc/dnf/repos.override.d` | una riga `includepkgs` per ogni COPR attivo ([§6](#s6)) |
+> | Codec | `rpm -q ffmpeg --qf '%{vendor}'` | `negativo17.org` |
+> | GPU | `nvidia-smi` | driver e RTX 5080 rilevati |
+> | Modulo NVIDIA | `dkms status`, `modinfo -k <kernel> -F license nvidia`, `modinfo -k <kernel> -F signer nvidia` | `Dual MIT/GPL` e signer = CN della chiave personale per il kernel in esecuzione e per quello del prossimo avvio (`grubby --default-kernel`), che deve esserci **prima** di riavviare ([§10](#s10)) |
+> | Driver caricato | `cat /sys/module/nvidia/version`, `modinfo -F version nvidia` | stessa versione; se diversa, il driver è stato aggiornato e manca il riavvio |
+> | Sospensione NVIDIA | `grep -E 'PreserveVideo\|TemporaryFile' /proc/driver/nvidia/params`, `df -h /var/tmp` | `PreserveVideoMemoryAllocations: 1`, `TemporaryFilePath: "/var/tmp"`, almeno 17 GB liberi ([§10](#s10)) |
+> | VA-API | `rpm -q libva-nvidia-driver`, `vainfo` | pacchetto installato, `VA-API NVDEC driver` con l'elenco dei profili ([§10](#s10)) |
+> | Riga di comando | `cat /proc/cmdline` | contiene `rd.driver.blacklist=nouveau`, nessun `nomodeset` ([§10](#s10)) |
+> | Flathub | `flatpak remotes` | `flathub` presente, non `disabled` ([§16.0.1](#s16-0-1)) |
+> | Font | `fc-match 'Times New Roman'`, `fc-match Calibri` | `Times.ttf`, `Carlito` ([§16.0.2](#s16-0-2)) |
+> | Kernel | `uname -r`, `grubby --default-kernel` | kernel CachyOS attivo (o stock in fallback); predefinito l'ultimo CachyOS installato, con [§11.B](#s11-b) l'ultimo che contiene `platform` ([§11](#s11)) |
+> | Kernel OGC | `mokutil --list-enrolled \| grep 'Subject:'` | solo se hai fatto [§51](#s51): `ublue kernel` presente e nessuna MOK personale (è una nota: gli altri kernel funzionano comunque) |
+> | Lockdown | `cat /sys/kernel/security/lockdown` | `[integrity]` su tutti i kernel ([§11.5](#s11-5)) |
+> | zswap | `cat /sys/module/zswap/parameters/enabled` | `N` su entrambi i kernel: lo swap è solo zram ([§11.6](#s11-6)) |
+> | Firma kernel CachyOS | `sudo sbverify --cert /var/lib/dkms/mok.pem /boot/vmlinuz-<versione-cachyos>` | `Signature verification OK` per ogni kernel CachyOS ([§11](#s11)) |
+> | Gaming | `rpm -q gamemode`, `ls -l /dev/ntsync` | GameMode installato (si attiva solo con un gioco in corso); `/dev/ntsync` presente e apribile dall'utente ([§50](#s50)) |
+> | Virtualizzazione | `virt-host-validate qemu` | nessun `FAIL` ([§14](#s14)) |
+> | Servizi falliti | `systemctl --failed`, `systemctl --user --failed` | vuoto (le unità utente fallite sono solo note, come le `drkonqi-coredump-processor@…` lasciate da un crash al logout: il crash si vede con `coredumpctl list`) |
+> | Configurazioni | `sudo find /etc -name '*.rpmnew' -o -name '*.rpmsave'` | idealmente vuoto: altrimenti confronta e unisci a mano |
+> | Riavvio | `dnf needs-restarting` | nessun riavvio richiesto |
+
+</details>
 
 Script: [`scripts/99-verify.sh`](scripts/99-verify.sh)
 
