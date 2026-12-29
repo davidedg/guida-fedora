@@ -433,10 +433,10 @@ sudo SWAP_SIZE=32G bash scripts/02c-swap-subvolume.sh    # senza SWAP_SIZE: 16 G
 swapon --show                                            # zram0 (PRIO 100) e /var/swap/swapfile (PRIO 10)
 ```
 
-Se usi backup che lavorano per percorso, escludi `/var/swap` ([§15](#s15)).
+Se usi backup che lavorano per percorso, escludi `/var/swap` ([§15](#s15)). Prima di un balance o di sostituire un disco spegni lo swapfile (`sudo swapoff /var/swap/swapfile`): finché è attivo, queste operazioni non si possono fare sulle zone che occupa.
 
 <details id="s2-4-dettagli">
-<summary><b>Dettagli</b>: passi dello script, quando viene usato, vincoli di Btrfs, manutenzione, cambiare dimensione o togliere</summary>
+<summary><b>Dettagli</b>: passi dello script, quando viene usato, vincoli di Btrfs, cambiare dimensione o togliere</summary>
 <dl><dd>
 
 <details open>
@@ -464,13 +464,6 @@ Se usi backup che lavorano per percorso, escludi `/var/swap` ([§15](#s15)).
 </details>
 
 <details open>
-<summary>Prima di un <code>balance</code> o di sostituire un disco</summary>
-
-> Con lo swapfile attivo queste operazioni non si possono fare sulle zone che occupa. Prima: `sudo swapoff /var/swap/swapfile`.
-
-</details>
-
-<details open>
 <summary>Cambiare dimensione o toglierlo</summary>
 
 > `sudo swapoff /var/swap/swapfile && sudo rm /var/swap/swapfile`, poi rilancia lo script con la nuova `SWAP_SIZE`. Per toglierlo del tutto cancella anche le due righe di `fstab` che citano `/var/swap`.
@@ -492,11 +485,13 @@ Crea i subvolumi per i dati dei giochi, la cache shader NVIDIA e gli AppImage ([
 sudo bash scripts/02d-home-subvolumes.sh
 ```
 
+Vale per l'utente che lo lancia. Se il PC ne ha altri, ognuno lo rilancia con `sudo` dopo il suo primo login: avrà i suoi subvolumi.
+
 > [!NOTE]
 > Va lanciato **prima del driver NVIDIA ([§10](#s10))**, che crea `~/.cache/nvidia` al primo login della sessione grafica, e prima di Gear Lever ([§16.9](#s16-9)), di Steam e dei launcher ([§50](#s50)).
 
 <details id="s2-5-dettagli">
-<summary><b>Dettagli</b>: passi dello script, aggiungere una cartella, cartella che esiste già, altri utenti</summary>
+<summary><b>Dettagli</b>: passi dello script, aggiungere una cartella, cartella che esiste già</summary>
 <dl><dd>
 
 <details open>
@@ -531,13 +526,6 @@ sudo bash scripts/02d-home-subvolumes.sh
 
 > - `~/.cache/nvidia`: basta cancellarla (è una cache) da una console testuale (Ctrl+Alt+F3) con Plasma chiuso, poi rilanciare lo script.
 > - Le altre: sposta fuori i dati, rilancia lo script e ricopiali dopo.
-
-</details>
-
-<details open>
-<summary>Altri utenti</summary>
-
-> Si rilancia con `sudo` da quell'utente, dopo il suo primo login: avrà i suoi subvolumi.
 
 </details>
 
@@ -632,6 +620,8 @@ Con il sistema bloccato:
 1. Prova **Alt+SysRq+F**: chiama l'OOM killer, che termina il processo che occupa più memoria. Spesso sblocca il sistema senza riavviare.
 2. Se non basta, tieni premuti Alt+SysRq e premi a un paio di secondi di distanza **R E I S U B**: riprende la tastiera dal server grafico, chiede a tutti i processi di chiudersi, poi li termina, scrive i dati sui dischi, rimonta i filesystem in sola lettura, riavvia.
 
+Per provarlo senza rischi, con un terminale aperto su `sudo journalctl -kf`: Alt+SysRq+S deve stampare `Emergency Sync complete`, Alt+SysRq+W (escluso da 244) `This sysrq operation is disabled`. Su una VM la combinazione può essere intercettata dal sistema ospite.
+
 <details>
 <summary>Cosa significa il valore 244</summary>
 
@@ -649,13 +639,6 @@ Con il sistema bloccato:
 > | 256 | priorità dei processi real-time | | no |
 >
 > `1` abiliterebbe tutto.
-
-</details>
-
-<details>
-<summary>Prova senza rischi</summary>
-
-> Con un terminale aperto su `sudo journalctl -kf`: Alt+SysRq+S deve stampare `Emergency Sync complete`, Alt+SysRq+W (escluso da 244) `This sysrq operation is disabled`. Su una VM la combinazione può essere intercettata dal sistema ospite.
 
 </details>
 
@@ -891,6 +874,7 @@ Lo script si lancia **due volte**, da un terminale nella sessione Plasma e con B
    ```bash
    cd ~/Guida-Fedora && sudo bash scripts/05-base-software--keepassxc-secrets.sh
    ```
+4. Quando hai verificato che i siti ti riconoscono ancora, puoi eliminare da KWallet la cartella `Brave Keys` con `kwalletmanager`: finché resta lì, la chiave è leggibile anche senza passare da KeePassXC.
 
 **Fai un backup del database** (`~/.local/share/keepassxc/secret-service.kdbx`) **e non dimenticarne la password**: senza, cookie e password salvate in Brave sono persi.
 
@@ -905,7 +889,7 @@ Lo script si lancia **due volte**, da un terminale nella sessione Plasma e con B
 > **Non annullare queste finestre mentre Brave aspetta.** Se la richiesta viene rifiutata, o KeePassXC viene chiuso con *Quit* in quel momento, Brave considera persa la chiave e **cancella i cookie**. Se non vuoi sbloccare, lascia la finestra dov'è e chiudi prima Brave.
 
 <details id="s5-1-1-dettagli">
-<summary><b>Dettagli</b>: cosa prepara lo script, dati che Brave ha già, effetti sulle altre app, regole KWin, togliere la chiave da KWallet</summary>
+<summary><b>Dettagli</b>: cosa prepara lo script, dati che Brave ha già, effetti sulle altre app, regole KWin</summary>
 <dl><dd>
 
 <details open>
@@ -939,13 +923,6 @@ Lo script si lancia **due volte**, da un terminale nella sessione Plasma e con B
 <summary>Regole KWin: lingua e come non averle</summary>
 
 > Le regole riconoscono i titoli in inglese: con Plasma o KeePassXC in un'altra lingua vanno adattate in *System Settings → Window Management → Window Rules*. Per non averle: `sudo KWIN_RULES=off bash scripts/…`.
-
-</details>
-
-<details open>
-<summary>Togliere la chiave da KWallet</summary>
-
-> Quando hai verificato che i siti ti riconoscono ancora, puoi eliminare da KWallet la cartella `Brave Keys` con `kwalletmanager`: finché resta lì, la chiave è leggibile anche senza passare da KeePassXC.
 
 </details>
 
@@ -1411,19 +1388,23 @@ sudo authselect select local with-silent-lastlog with-mdns4 with-pam-u2f
 > [!WARNING]
 > Prima di chiudere la sessione, prova `sudo -k && sudo true` in un nuovo terminale, tenendo aperto quello attuale come rete di sicurezza.
 
-<details>
-<summary>Programmi grafici come root</summary>
+**Programmi grafici come root.** Una voce di menu con `sudo` o `kdesu` non mostra la richiesta della YubiKey: resta in attesa o fallisce in silenzio. Al loro posto si usa `run0-gui` ([configs/bin/run0-gui](configs/bin/run0-gui)). Installalo dalla cartella del repo:
 
-> Una voce di menu con `sudo` o `kdesu` non mostra la richiesta della YubiKey: la chiave lampeggia, ma nessuna finestra lo dice, e senza un tocco resta in attesa o fallisce in silenzio. La finestra di autenticazione di polkit invece mostra "Please touch the FIDO authenticator". Quindi:
->
-> - **file e cartelle di sistema**: niente file manager come root. In Dolphin c'è "Act as Administrator"; in Dolphin e Krusader si apre il percorso `admin:/etc` (kio-admin, già installato). Ogni operazione passa da polkit;
-> - **altri programmi** (es. Filelight su `/`): `run0-gui` ([configs/bin/run0-gui](configs/bin/run0-gui)) li avvia come root con `run0` di systemd, che autentica con polkit. Si installa dalla cartella del repo:
->
-> ```bash
-> sudo install -m 755 configs/bin/run0-gui /usr/local/bin/run0-gui
-> ```
->
-> Nella voce di menu (tasto destro sul menu → Modifica applicazioni, duplicando la voce originale): **Program** `run0-gui`, **Command-line arguments** il comando originale (`filelight %u`, `krusader -qwindowtitle %c %u`).
+```bash
+sudo install -m 755 configs/bin/run0-gui /usr/local/bin/run0-gui
+```
+
+Poi, per ogni programma da avviare come root (es. Filelight su `/`), duplica la sua voce di menu (tasto destro sul menu → Modifica applicazioni) e imposta:
+
+- **Program**: `run0-gui`
+- **Command-line arguments**: il comando originale, per esempio `filelight %u` o `krusader -qwindowtitle %c %u`
+
+Per file e cartelle di sistema non serve un file manager come root: in Dolphin c'è "Act as Administrator"; in Dolphin e Krusader si apre il percorso `admin:/etc` (kio-admin, già installato).
+
+<details>
+<summary>Perché non <code>sudo</code> o <code>kdesu</code>, e come funziona <code>run0-gui</code></summary>
+
+> Con `sudo` e `kdesu` la chiave lampeggia, ma nessuna finestra lo dice. La finestra di autenticazione di polkit invece mostra "Please touch the FIDO authenticator". `run0-gui` avvia il programma come root con `run0` di systemd, che autentica con polkit; anche Dolphin e `admin:/` passano da polkit, a ogni operazione.
 >
 > Il programma gira come servizio transitorio `root-gui-<programma>-<pid>`, il nome che compare nella finestra di polkit, con `HOME=/root` (configurazione di root, non la tua) e tramite XWayland.
 
@@ -1627,6 +1608,13 @@ nvidia-smi
 vainfo        # "VA-API NVDEC driver" e l'elenco dei profili (H.264, HEVC, AV1…)
 ```
 
+Prova una volta anche la sospensione, con un gioco aperto:
+
+```bash
+systemctl suspend
+journalctl -b -k | grep -i nvrm    # dopo il risveglio: nessun errore
+```
+
 **Dopo ogni aggiornamento del driver riavvia** (dnf5 lo suggerisce): modulo e librerie devono avere la stessa versione, altrimenti giochi e Steam non partono.
 
 <details id="s10-dettagli">
@@ -1667,8 +1655,6 @@ vainfo        # "VA-API NVDEC driver" e l'elenco dei profili (H.264, HEVC, AV1�
 <summary>Sospensione</summary>
 
 > Non c'è nulla da abilitare: le unità `nvidia-suspend`/`nvidia-resume` delle guide più vecchie non esistono più. Prima di sospendere, il modulo salva la memoria video in un file temporaneo in `/var/tmp` (subvolume `tmp`, fuori dagli snapshot): servono fino a circa 17 GB liberi. Solo sospensione in RAM, niente ibernazione ([§11.5](#s11-5)).
->
-> Da provare una volta con un gioco aperto: `systemctl suspend`, poi `journalctl -b -k | grep -i nvrm` non deve mostrare errori.
 
 </details>
 
@@ -1989,12 +1975,12 @@ sudo bash scripts/13-devices--ckbnextddg.sh
 
 [ckb-next-ddg](https://github.com/davidedg/ckb-next-ddg) è un fork personale di ckb-next, dal COPR `davidedg/ckb-next-ddg` (limitato ai pacchetti `ckb-next-ddg*`, [§6](#s6)). Sostituisce il `ckb-next` di Fedora (`Conflicts`/`Provides: ckb-next`): se è installato, lo script fa lo scambio con `dnf swap`.
 
-Lo script chiede se attivare i profili on-board, una funzione **sperimentale**: nel dubbio rispondi no.
+Lo script chiede se attivare la funzione **sperimentale** per gestire i profili hardware della tastiera.
 
 <details>
-<summary>Profili on-board (sperimentale)</summary>
+<summary>Profili hardware della tastiera</summary>
 
-> Rispondendo sì, lo script crea il drop-in `/etc/systemd/system/ckb-next-daemon.service.d/90-experimental.conf`, che avvia il demone con `--enable-experimental` ([README del fork](https://github.com/davidedg/ckb-next-ddg#k95-rgb-platinum-on-board-profiles-experimental)). I rischi li elenca lo script prima di chiedere: scrive nella memoria flash della tastiera.
+> Lo script e il fork li chiamano "profili on-board". Rispondendo sì, lo script crea il drop-in `/etc/systemd/system/ckb-next-daemon.service.d/90-experimental.conf`, che avvia il demone con `--enable-experimental` ([README del fork](https://github.com/davidedg/ckb-next-ddg#k95-rgb-platinum-on-board-profiles-experimental)). I rischi li elenca lo script prima di chiedere: scrive nella memoria flash della tastiera.
 >
 > Rilanciando lo script e rispondendo no, il drop-in viene tolto. Senza domanda: `sudo CKB_EXPERIMENTAL=yes bash scripts/13-devices--ckbnextddg.sh` (oppure `no`).
 
@@ -2111,11 +2097,22 @@ upsc -c cyberpower@localhost           # client collegati: deve comparire upsmon
 
 Perché il PC si riaccenda da solo al ritorno della corrente, nel BIOS imposta "Restore on AC Power Loss" su *Power On*.
 
+**Prova di mancanza rete** (sicura: non spegne nulla). In un terminale lascia aperto il journal, poi stacca l'UPS dalla presa a muro per 30–60 secondi e ricollegalo:
+
+```bash
+journalctl -f -u nut-monitor -u nut-driver@cyberpower
+```
+
+- Staccando, lo stato diventa `OB DISCHRG` e nel journal compare `UPS cyberpower@localhost on battery`, più un messaggio `wall` nei terminali aperti.
+- Ricollegando torna `OL`, con `on line power`.
+
+**Prova di spegnimento.** `sudo upsmon -c fsd` simula la batteria scarica. Dopo uno shutdown pulito l'UPS toglie corrente alle prese per circa `ups.delay.shutdown` e la ridà quando c'è la rete.
+
 > [!WARNING]
-> `sudo upsmon -c fsd`, la prova di spegnimento, **spegne subito il sistema** e poi toglie corrente a tutto ciò che è collegato all'UPS. Non lanciarla in una VM con l'UPS passato in USB: anche il PC host resterebbe senza corrente, senza uno shutdown pulito.
+> La prova di spegnimento **spegne subito il sistema**, e per un attimo tutto ciò che è collegato all'UPS. Falla solo sulla macchina reale: in una VM con l'UPS passato in USB resterebbe senza corrente anche il PC host, senza uno shutdown pulito.
 
 <details id="s13-7-dettagli">
-<summary><b>Dettagli</b>: perché NUT, cosa configura lo script, soglie e ritardi, prova di mancanza rete, prova di spegnimento</summary>
+<summary><b>Dettagli</b>: perché NUT, cosa configura lo script, soglie e ritardi</summary>
 <dl><dd>
 
 <details open>
@@ -2149,23 +2146,6 @@ Perché il PC si riaccenda da solo al ritorno della corrente, nel BIOS imposta "
 > - `battery.charge.low` / `battery.runtime.low` (sul CP1500EPFCLCD 10% e 300 s): sotto una delle due l'UPS segnala `LB` e upsmon avvia lo spegnimento.
 > - `ups.delay.shutdown` (60 s): dopo lo spegnimento del PC, l'UPS aspetta questo tempo prima di togliere corrente alle prese.
 > - `ups.delay.start` (120 s): l'attesa prima di ridarla quando torna la rete.
-
-</details>
-
-<details open>
-<summary>Prova di mancanza rete (sicura: non spegne nulla)</summary>
-
-> In un terminale lascia aperto `journalctl -f -u nut-monitor -u nut-driver@cyberpower`, poi stacca l'UPS dalla presa a muro per 30–60 secondi e ricollegalo.
->
-> - Staccando, lo stato diventa `OB DISCHRG` e nel journal compare `UPS cyberpower@localhost on battery`, più un messaggio `wall` nei terminali aperti.
-> - Ricollegando torna `OL`, con `on line power`.
-
-</details>
-
-<details open>
-<summary>Prova di spegnimento (solo sulla macchina reale)</summary>
-
-> `sudo upsmon -c fsd` simula la batteria scarica. Dopo uno shutdown pulito l'UPS toglie corrente alle prese per circa `ups.delay.shutdown` e la ridà quando c'è la rete: per un attimo si spegne tutto ciò che è collegato all'UPS.
 
 </details>
 
@@ -2453,6 +2433,8 @@ sudo bash scripts/16-apps--codecaged.sh
 
 [Code Caged](https://github.com/davidedg/codecaged) è il VS Code ufficiale Microsoft in un Flatpak con permessi minimi (`io.github.davidedg.CodeCaged`). Usalo per le **macchine remote** (Remote-SSH), e quello nativo della [§16.2](#s16-2) per lo sviluppo locale: convivono, con dati separati.
 
+Per Remote-SSH metti chiavi e config in `~/.var/app/io.github.davidedg.CodeCaged/.ssh/`: sono le sole che usa. Conviene una chiave dedicata agli host di sviluppo.
+
 Lo script gli affida anche i link `vscode://` (accesso a GitHub, "Open in VS Code"). Per lasciarli al VS Code nativo: `sudo CODECAGED_URL_HANDLER=no bash scripts/16-apps--codecaged.sh`.
 
 <details id="s16-5-dettagli">
@@ -2487,7 +2469,6 @@ Lo script gli affida anche i link `vscode://` (accesso a GitHub, "Open in VS Cod
 <details open>
 <summary>Cose da sapere</summary>
 
-> - SSH usa solo chiavi e config in `~/.var/app/io.github.davidedg.CodeCaged/.ssh/`: conviene una chiave dedicata agli host di sviluppo.
 > - I token (es. accesso a GitHub) sono salvati nella cartella dati dell'app (`--password-store=basic`), non in KWallet.
 > - Il terminale integrato è una shell **dentro** la sandbox, non quella dell'host; con Remote-SSH i terminali si aprono sull'host remoto come al solito.
 > - I file fuori dalla sandbox si aprono uno alla volta dal selettore file (portale documenti).
@@ -2509,20 +2490,23 @@ sudo bash scripts/16-apps--discord.sh
 
 Client ufficiale di Discord in Flatpak da Flathub (`com.discordapp.Discord`), per chiamate vocali e condivisione dello schermo. Affianca Ferdium ([§16.3](#s16-3)), che mostra la versione web. RPM Fusion avrebbe il pacchetto nativo `discord`, ma qui RPM Fusion non si usa ([§6](#s6)).
 
+**Rich Presence** (opzionale: mostra su Discord il gioco in corso). Ai giochi e ai programmi nativi serve un collegamento al socket di Discord. Da utente normale, senza `sudo`:
+
+```bash
+mkdir -p ~/.config/user-tmpfiles.d
+echo 'L %t/discord-ipc-0 - - - - app/com.discordapp.Discord/discord-ipc-0' > ~/.config/user-tmpfiles.d/discord-rpc.conf
+systemctl --user enable --now systemd-tmpfiles-setup.service
+ls -lL $XDG_RUNTIME_DIR/discord-ipc-0     # con Discord aperto: un socket ("s" in testa ai permessi)
+```
+
 <details>
-<summary>Rich Presence: mostrare su Discord il gioco in corso</summary>
+<summary>Perché serve il collegamento, e i limiti</summary>
 
 > Nella sandbox Discord non vede i processi del sistema: il rilevamento automatico dei giochi in corso (*Game Activity*) non funziona, e non c'è rimedio. Funziona invece la Rich Presence, in cui è il gioco o il programma a dire a Discord cosa sta facendo, attraverso il socket `discord-ipc-0`.
 >
-> Il Flatpak lo crea in `$XDG_RUNTIME_DIR/app/com.discordapp.Discord/`, mentre i programmi nativi lo cercano direttamente in `$XDG_RUNTIME_DIR` (`/run/user/<uid>`): serve un collegamento, che systemd-tmpfiles ricrea a ogni login ([istruzioni del pacchetto Flathub](https://github.com/flathub/com.discordapp.Discord/wiki/Rich-Precense-(discord-rpc))). Da utente normale, senza `sudo`:
+> Il Flatpak lo crea in `$XDG_RUNTIME_DIR/app/com.discordapp.Discord/`, mentre i programmi nativi lo cercano direttamente in `$XDG_RUNTIME_DIR` (`/run/user/<uid>`, `%t` nel file qui sopra): il collegamento li mette d'accordo, e systemd-tmpfiles lo ricrea a ogni login ([istruzioni del pacchetto Flathub](https://github.com/flathub/com.discordapp.Discord/wiki/Rich-Precense-(discord-rpc))).
 >
-> ```bash
-> mkdir -p ~/.config/user-tmpfiles.d
-> echo 'L %t/discord-ipc-0 - - - - app/com.discordapp.Discord/discord-ipc-0' > ~/.config/user-tmpfiles.d/discord-rpc.conf
-> systemctl --user enable --now systemd-tmpfiles-setup.service
-> ```
->
-> `%t` è `$XDG_RUNTIME_DIR`. Verifica, con Discord aperto: `ls -lL $XDG_RUNTIME_DIR/discord-ipc-0` deve mostrare un socket (`s` in testa ai permessi). Le altre app Flatpak non vedono il collegamento: devono prevederlo i loro manutentori.
+> Le altre app Flatpak non vedono il collegamento: devono prevederlo i loro manutentori.
 
 </details>
 
@@ -2848,7 +2832,7 @@ gamemoderun mangohud %command%
 
 GameMode alza le prestazioni di CPU e processo solo mentre il gioco gira. MangoHud mostra FPS, tempo di frame e temperature: si nasconde e si mostra con **Shift destro + F12**.
 
-**HDR.** Servono GE-Proton ([§50.5](#s50-5)), l'HDR acceso in Plasma su quel monitor ([§12.2](#s12-2)) e un gioco che lo supporti (DirectX 11 tramite DXVK, DirectX 12 tramite VKD3D-Proton). Passa dal driver Wayland di Wine e viene rilevato da solo:
+**HDR.** Servono GE-Proton ([§50.5](#s50-5), da scegliere in *Proprietà* → *Compatibilità*), l'HDR acceso in Plasma su quel monitor ([§12.2](#s12-2)) e un gioco che lo supporti (DirectX 11 tramite DXVK, DirectX 12 tramite VKD3D-Proton). Passa dal driver Wayland di Wine e viene rilevato da solo:
 
 ```text
 PROTON_ENABLE_WAYLAND=1 gamemoderun mangohud %command%
