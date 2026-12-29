@@ -1,14 +1,19 @@
 # Fedora 45 KDE Plasma — Guida Setup Gaming + Workstation
 
-Guida personale di riferimento per un'unica macchina usata sia per **gaming** che per **lavoro/sviluppo/browsing**. L'obiettivo è non dimenticare mai una configurazione, poter ricostruire il sistema da zero in modo affidabile e sapere *perché* ogni scelta è stata fatta.
+Guida personale per un'unica macchina usata sia per **gaming** che per **lavoro/sviluppo/browsing**. Serve a ricostruire il sistema da zero in modo affidabile, senza dimenticare nessuna configurazione, e a ricordare *perché* ogni scelta è stata fatta. Struttura e scelte di partenza vengono da altri progetti, elencati in [Fonti e Crediti](#fonti-e-crediti).
 
-> Questo documento è adattato/ispirato, nella struttura e nel formato, da [26zl/fedora-kde-setup](https://github.com/26zl/fedora-kde-setup) e, per la parte filesystem, da [SysGuides/sysguides-snapper-fedora](https://github.com/SysGuides/sysguides-snapper-fedora) e dalla relativa [guida con `/boot` dentro Btrfs](https://sysguides.com/fedora-44-full-disk-encryption-with-btrfs-snapshot-and-rollback-support) (scritta per Fedora 44, valida anche per la 45; qui ripresa **senza** la parte di cifratura). Tutte le fonti sono elencate in fondo.
+In ogni sezione trovi prima i comandi; spiegazioni e casi particolari sono nei blocchi richiudibili, che si aprono con un clic.
 
-**Come si usano gli script.** Si lanciano sempre con `sudo bash scripts/NN-nome.sh`, e le scelte si passano come variabili prima di `bash` (`sudo VAR=valore bash scripts/…`). Ogni script:
+**Come si usano gli script.** Si lanciano sempre con `sudo bash scripts/NN-nome.sh`, e le scelte si passano come variabili prima di `bash` (`sudo VAR=valore bash scripts/…`).
 
-- con `--help` stampa cosa fa e quali variabili accetta, ed esce senza toccare nulla (`bash scripts/09-btrfs-snapper.sh --help`);
-- lascia traccia nel journal, con il proprio nome e l'utente che l'ha lanciato: `journalctl -t fedora-guide` mostra quali script sono girati, quando e con che esito (`-p warning` per i soli avvisi ed errori);
-- usa i colori solo su un terminale: con `NO_COLOR=1`, o salvando l'output su file, le righe restano leggibili.
+<details>
+<summary>Aiuto, registro e colori degli script</summary>
+
+> - **`--help`** stampa cosa fa lo script e quali variabili accetta, ed esce senza toccare nulla: `bash scripts/09-btrfs-snapper.sh --help`.
+> - **Journal**: `journalctl -t fedora-guide` mostra quali script sono girati, chi li ha lanciati, quando e con che esito. Con `-p warning` restano solo avvisi ed errori.
+> - **Colori** solo su un terminale: con `NO_COLOR=1`, o salvando l'output su file, le righe restano leggibili.
+
+</details>
 
 ## Hardware
 
@@ -130,94 +135,187 @@ Guida personale di riferimento per un'unica macchina usata sia per **gaming** ch
 
 ### 1.1 Principio di sicurezza: il disco Windows non si tocca
 
-Prima ancora di avviare l'installer, se è fisicamente pratico **scollega l'alimentazione/cavo dati del Samsung 990 Pro** (disco Windows) finché Fedora non è installato e GRUB non è stato scritto. Elimina *ogni* rischio di selezionare il disco sbagliato in Anaconda o di sovrascrivere l'ESP di Windows. Se il disco non è facilmente scollegabile (es. M.2 sotto dissipatore), in Anaconda:
+Se è fisicamente pratico, **scollega il Samsung 990 Pro** (disco Windows) finché Fedora non è installato e GRUB non è stato scritto. Elimina *ogni* rischio di scegliere il disco sbagliato nell'installer o di sovrascrivere l'ESP di Windows.
 
-- disco di destinazione: seleziona **esclusivamente** il Samsung 9100 Pro 8TB;
-- modalità **Usa l'intero disco** ([§2.2](#s2-2), passo 5): agisce solo sui dischi selezionati, e applica lo schema preparato da `02a` ([§1.2](#s1-2));
+Se non si scollega facilmente (es. M.2 sotto dissipatore), nell'installer:
+
+- disco di destinazione: **esclusivamente** il Samsung 9100 Pro 8TB;
+- modalità **Usa l'intero disco** ([§2.2](#s2-2), passo 5): agisce solo sui dischi selezionati e applica lo schema di [§1.2](#s1-2);
 - nel riepilogo, prima di confermare, non deve comparire alcuna modifica al 990 Pro.
 
-**Prima di installare, in Windows** (PowerShell come amministratore):
+**Prima di installare, in Windows** metti l'orologio in UTC e spegni ibernazione e Avvio rapido. In PowerShell come amministratore:
 
 ```powershell
 reg add "HKLM\System\CurrentControlSet\Control\TimeZoneInformation" /v RealTimeIsUniversal /d 1 /t REG_DWORD /f
 powercfg /h off
 ```
 
-- **Orologio in UTC.** I due sistemi leggono lo stesso orologio hardware: Fedora lo tiene in UTC, Windows di default in ora locale. Senza la chiave di registro, passando da uno all'altro l'ora risulterebbe sfalsata di una o due ore. Dopo il comando, in Windows: Impostazioni → Data e ora → *Imposta automaticamente l'ora*. Su Fedora non serve nulla: l'installer sceglie UTC, perché il disco Windows non è visibile. Verifica, dopo l'installazione: `timedatectl` deve mostrare `RTC in local TZ: no`.
-- **Ibernazione e Avvio rapido spenti.** Con l'Avvio rapido (attivo di default) "Arresta il sistema" non spegne davvero Windows: ne iberna il kernel su disco, e lo stesso succede con l'ibernazione. Se nel frattempo si avvia Fedora, al ritorno Windows riprende uno stato non più coerente (orologio, periferiche USB), e i suoi dischi NTFS restano segnati come in uso. Su un desktop non servono: la sospensione in RAM resta disponibile.
+Poi Impostazioni → Data e ora → *Imposta automaticamente l'ora*.
 
-**Avviare Windows dopo l'installazione.** Fedora è la prima voce nell'ordine di avvio, e il suo menu di GRUB è nascosto e non elenca Windows. Windows si avvia dal menu di avvio del firmware (sulle schede Gigabyte di solito **F12** all'accensione) scegliendo *Windows Boot Manager*, oppure cambiando l'ordine di avvio nel BIOS. Non serve integrarlo in GRUB.
+> [!NOTE]
+> **Se migri il profilo Brave da Windows ([§5.1.2](#s5-1-2))**, esporta le chiavi di cifratura *mentre sei ancora su Windows*, con [`windows/brave-export-key.ps1`](vendor/brave-win2linux/windows/brave-export-key.ps1) (vedi [windows/README.md](vendor/brave-win2linux/windows/README.md)): cookie e password si decifrano solo con quelle. Salva i file `.hex` dove Fedora potrà leggerli, anche sulla partizione Windows stessa. In dual boot puoi saltare questo passo e ricavare la chiave più tardi dalla partizione Windows montata: serve la password di login di Windows.
 
-> **Se migri il profilo Brave da Windows ([§5.1.2](#s5-1-2)):** esporta le chiavi di cifratura di Brave *mentre sei ancora su Windows*, con [`windows/brave-export-key.ps1`](vendor/brave-win2linux/windows/brave-export-key.ps1) (vedi [windows/README.md](vendor/brave-win2linux/windows/README.md)). Cookie e password sono protetti dall'App-Bound Encryption, decifrabile solo dal servizio di Brave su quella installazione Windows. Salva i file `.hex` prodotti dove Fedora potrà leggerli (anche sulla partizione Windows stessa). In dual boot puoi anche saltare questo passo e far ricavare la chiave più tardi, offline, dalla partizione Windows montata (serve la password di login di Windows): vedi [§5.1.2](#s5-1-2).
+**Avviare Windows dopo l'installazione.** Dal menu di avvio del firmware (sulle schede Gigabyte di solito **F12** all'accensione) scegli *Windows Boot Manager*, oppure cambia l'ordine di avvio nel BIOS. Fedora è la prima voce, e il suo menu di GRUB è nascosto e non elenca Windows: non serve integrarlo.
+
+<details>
+<summary>Perché l'orologio in UTC</summary>
+
+> I due sistemi leggono lo stesso orologio hardware: Fedora lo tiene in UTC, Windows di default in ora locale. Senza la chiave di registro, passando da uno all'altro l'ora risulterebbe sfalsata di una o due ore.
+>
+> Su Fedora non serve nulla: l'installer sceglie UTC, perché il disco Windows non è visibile. Verifica, dopo l'installazione: `timedatectl` deve mostrare `RTC in local TZ: no`.
+
+</details>
+
+<details>
+<summary>Perché spegnere ibernazione e Avvio rapido</summary>
+
+> Con l'Avvio rapido (attivo di default) "Arresta il sistema" non spegne davvero Windows: ne iberna il kernel su disco, e lo stesso succede con l'ibernazione. Se nel frattempo si avvia Fedora, al ritorno Windows riprende uno stato non più coerente (orologio, periferiche USB), e i suoi dischi NTFS restano segnati come in uso.
+>
+> Su un desktop non servono: la sospensione in RAM resta disponibile.
+
+</details>
 
 <a id="s1-2"></a>
 
 ### 1.2 Schema partizioni
 
-**Nessuna partizione `/boot` separata**: kernel e initramfs vivono nel subvolume Btrfs `root`, quindi ogni snapshot contiene sistema *e* kernel coerenti tra loro. Con una `/boot` separata, un rollback riporterebbe indietro `/lib/modules` ma non i kernel, lasciando nel menu GRUB kernel senza i moduli corrispondenti.
-
-**Nessuna cifratura del disco (niente LUKS).** Con `/boot` dentro un volume cifrato toccherebbe a GRUB sbloccarlo, e GRUB supporta solo LUKS2 con PBKDF2: ogni avvio costerebbe circa 10 secondi di attesa dopo la passphrase. Scelta consapevole: chi ha accesso fisico al disco ne legge il contenuto. GRUB legge Btrfs direttamente, quindi l'avvio non chiede nulla.
-
-Anaconda di default crea sempre una `/boot` separata: lo script `02a` ([§2](#s2)) lo impedisce solo nella sessione live, senza modificare la ISO.
+Due sole partizioni sul disco Fedora: niente `/boot` separata e **nessuna cifratura**. È una scelta consapevole: chi ha accesso fisico al disco ne legge il contenuto.
 
 | Partizione | Dimensione | Filesystem | Mount point | Note |
 |---|---|---|---|---|
 | `nvme1n1p1` | ~600 MiB (default dell'installer) | vfat | `/boot/efi` | ESP dedicata al disco Fedora (shim/GRUB firmati) |
 | `nvme1n1p2` | resto (~8 TB) | Btrfs | *(subvolumi, vedi [§1.3](#s1-3))* | `/boot` inclusa nel subvolume `root` |
 
-> I nomi `nvme1n1`/`nvme0n1` possono scambiarsi tra un avvio e l'altro: nell'installer identifica il disco dal **modello** (Samsung 9100 Pro 8TB), non dal nome del device (`lsblk -d -o NAME,SIZE,MODEL`).
+> [!WARNING]
+> I nomi `nvme1n1`/`nvme0n1` possono scambiarsi tra un avvio e l'altro: nell'installer riconosci il disco dal **modello** (Samsung 9100 Pro 8TB), non dal nome del device (`lsblk -d -o NAME,SIZE,MODEL`).
+
+<details>
+<summary>Perché niente <code>/boot</code> separata</summary>
+
+> Kernel e initramfs vivono nel subvolume Btrfs `root`, quindi ogni snapshot contiene sistema *e* kernel coerenti tra loro. Con una `/boot` separata, un rollback riporterebbe indietro `/lib/modules` ma non i kernel, lasciando nel menu GRUB kernel senza i moduli corrispondenti.
+>
+> Anaconda di default la crea sempre: lo script `02a` ([§2](#s2)) lo impedisce solo nella sessione live, senza modificare la ISO.
+
+</details>
+
+<details>
+<summary>Perché niente cifratura (LUKS)</summary>
+
+> Con `/boot` dentro un volume cifrato toccherebbe a GRUB sbloccarlo, e GRUB supporta solo LUKS2 con PBKDF2: ogni avvio costerebbe circa 10 secondi di attesa dopo la passphrase. Senza cifratura GRUB legge Btrfs direttamente, quindi l'avvio non chiede nulla.
+
+</details>
 
 <a id="s1-3"></a>
 
 ### 1.3 Layout subvolumi Btrfs
 
-Basato sul layout ufficiale SysGuides per Fedora 44, con l'aggiunta dei subvolumi della home per i dati giochi, la cache shader NVIDIA e gli AppImage (`games`, `steam`, `nvcache`, `appimages`, vedi [§1.4](#s1-4)) e l'adattamento KDE (`plasmalogin` al posto di `gdm`). Tutti i subvolumi tranne quelli della home sono creati in automatico dall'installer tramite il drop-in [`configs/anaconda/99-fedora-guide.conf`](configs/anaconda/99-fedora-guide.conf) ([§2](#s2)).
+È il layout ufficiale SysGuides per Fedora 44, adattato a KDE (`plasmalogin` al posto di `gdm`), con in più i subvolumi della home ([§1.4](#s1-4)). Li crea quasi tutti l'installer, dal drop-in [`configs/anaconda/99-fedora-guide.conf`](configs/anaconda/99-fedora-guide.conf) ([§2](#s2)). Fanno eccezione quelli in `users/` ([§2.5](#s2-5)) e `swap` ([§2.4](#s2-4)), creati dopo il primo avvio.
 
 | Subvolume | Mount point | Escluso da Snapper? | Motivo |
 |---|---|---|---|
 | `root` | `/` (inclusa `/boot`) | No — è l'oggetto delle snapshot | Sistema + kernel, rollback completo |
 | `home` | `/home` | No — config Snapper dedicata | Dati utente |
-| `users/<utente>/games` | `/home/<utente>/Games` | **Sì** (sotto il livello top, fuori da `home`) | Librerie Heroic/Lutris/Bottles/Faugus — creato dopo il primo avvio ([§2.5](#s2-5)), con `chattr +C` |
-| `users/<utente>/steam` | `/home/<utente>/.local/share/Steam/steamapps` | **Sì** (sotto il livello top, fuori da `home`) | Libreria predefinita di Steam — creato dopo il primo avvio ([§2.5](#s2-5)), con `chattr +C` |
-| `users/<utente>/nvcache` | `/home/<utente>/.cache/nvidia` | **Sì** (sotto il livello top, fuori da `home`) | Cache shader del driver NVIDIA fuori da Steam ([§50.0.1](#s50-0-1)) — creato dopo il primo avvio e prima del driver ([§2.5](#s2-5)), con `chattr +C` |
-| `users/<utente>/appimages` | `/home/<utente>/AppImages` | **Sì** (sotto il livello top, fuori da `home`) | AppImage gestiti da Gear Lever ([§16.9](#s16-9)) — creato dopo il primo avvio ([§2.5](#s2-5)), copy-on-write |
-| `opt` | `/opt` | Segue root | Software di terze parti |
+| `users/<utente>/games` | `/home/<utente>/Games` | **Sì** | Librerie Heroic/Lutris/Bottles/Faugus |
+| `users/<utente>/steam` | `/home/<utente>/.local/share/Steam/steamapps` | **Sì** | Libreria predefinita di Steam |
+| `users/<utente>/nvcache` | `/home/<utente>/.cache/nvidia` | **Sì** | Cache shader del driver NVIDIA fuori da Steam ([§50.0.1](#s50-0-1)) |
+| `users/<utente>/appimages` | `/home/<utente>/AppImages` | **Sì** | AppImage gestiti da Gear Lever ([§16.9](#s16-9)) |
+| `opt` | `/opt` | Sì | Software di terze parti: un rollback di `root` non lo riporta indietro |
 | `cache` | `/var/cache` | Sì | Cache pacchetti, non ha senso versionarla |
-| `log` | `/var/log` | Sì | Preservata tra i rollback per diagnosi, ma non snapshottata |
+| `log` | `/var/log` | Sì | Preservata tra i rollback per diagnosi |
 | `spool` | `/var/spool` | Sì | Coda di stampa (HP 6500A incluso) |
 | `tmp` | `/var/tmp` | Sì | Temporanei |
 | `containers` | `/var/lib/containers` | Sì | Dati Podman/container, cambiano di continuo |
-| `flatpak` | `/var/lib/flatpak` | Sì | Evita bloat delle snapshot dalle app Flatpak |
+| `flatpak` | `/var/lib/flatpak` | Sì | Le app Flatpak gonfierebbero le snapshot |
 | `plasmalogin` | `/var/lib/plasmalogin` | Sì | Equivalente KDE di `/var/lib/gdm` (GNOME) |
-| `libvirt` | `/var/lib/libvirt` | Sì | Dischi VM isolati dal rollback di sistema ([§14](#s14)) |
-| `swap` | `/var/swap` | **Sì** (livello top) | **Opzionale**: swapfile su disco, creato dopo il primo avvio ([§2.4](#s2-4)) |
+| `libvirt` | `/var/lib/libvirt` | Sì | Dischi VM isolati dal rollback ([§14](#s14)) |
+| `swap` | `/var/swap` | **Sì** | **Opzionale**: swapfile su disco |
 
-`/var/lib/machines` non va creato a mano: se è installato `systemd-container` (systemd-nspawn, machinectl), lo crea `systemd-tmpfiles` al boot come subvolume **annidato** in `root` (regola `Q` di `systemd-nspawn.conf`), quindi è già escluso dalle snapshot. Dopo un rollback ricompare come semplice directory vuota (tmpfiles non converte un percorso già esistente), irrilevante se non usi container nspawn. Verifica: `rpm -q systemd-container`.
+<details>
+<summary>I nomi dei subvolumi li assegna l'installer</summary>
 
-> I nomi dei subvolumi li assegna l'installer: `root` e `home` sono garantiti, per gli altri il nome può essere derivato dal percorso. Non conta per Snapper né per `fstab` (che li monta per nome, qualunque esso sia): verificali con `sudo btrfs subvolume list /` ([§2.3](#s2-3)).
+> `root` e `home` sono garantiti, per gli altri il nome può essere derivato dal percorso. Non conta per Snapper né per `fstab` (che li monta per nome, qualunque esso sia): verificali con `sudo btrfs subvolume list /` ([§2.3](#s2-3)).
+
+</details>
+
+<details>
+<summary>Perché <code>/var/lib/machines</code> non è nella tabella</summary>
+
+> Non va creato a mano: se è installato `systemd-container` (systemd-nspawn, machinectl; verifica: `rpm -q systemd-container`), lo crea `systemd-tmpfiles` al boot come subvolume **annidato** in `root` (regola `Q` di `systemd-nspawn.conf`), quindi è già escluso dalle snapshot.
+>
+> Dopo un rollback ricompare come semplice directory vuota (tmpfiles non converte un percorso già esistente): irrilevante se non usi container nspawn.
+
+</details>
 
 <a id="s1-4"></a>
 
 ### 1.4 Perché i giochi non vengono né snapshottati né backuppati
 
-Le librerie giochi sono voluminose, cambiano di continuo (patch, shader cache, DLC) e sono banalmente reinstallabili da Steam/Epic/GOG. Includerle negli snapshot Btrfs gonfierebbe inutilmente lo spazio occupato dalle snapshot e allungherebbe i backup.
+Le librerie giochi sono voluminose, cambiano di continuo (patch, shader cache, DLC) e si reinstallano da Steam/Epic/GOG: negli snapshot e nei backup occuperebbero solo spazio. Per questo ogni cartella dati dei giochi, come quelle della cache NVIDIA e degli AppImage, è un subvolume a sé, **uno per ogni percorso e per ogni utente, montato solo nel punto della home in cui l'app lo cerca**. Li crea `02d-home-subvolumes.sh` ([§2.5](#s2-5)).
 
-**Modello: un subvolume per ogni percorso e per ogni utente, fuori da `home`, montato solo in home.** Ogni cartella dati dei giochi (e quelle della cache NVIDIA e degli AppImage, vedi sotto) è un subvolume `users/<utente>/<nome>` del livello top: fuori da `root` e `home` (non annidato), montato via `fstab` **esclusivamente** nel percorso in cui l'app lo cerca già. `users` e `users/<utente>` sono cartelle normali; il nome dell'utente nel percorso fa sì che due utenti non montino mai gli stessi dati (con un nome unico, `02d` lanciato da un secondo utente gli monterebbe i subvolumi del primo e gliene cederebbe la proprietà).
+Gli snapshot li saltano da soli, i backup per percorso no: vanno esclusi a mano ([§15](#s15)).
 
-- **Nessuna configurazione da cambiare** in Steam, Heroic, Flatpak, ecc.: i percorsi restano quelli predefiniti, dentro la home (accessibili anche ai Flatpak con accesso alla home).
-- **Fuori dagli snapshot**: non sta dentro `home`, quindi uno snapshot di `home` contiene solo la cartella vuota del mount point. A differenza di un subvolume annidato, non impedisce di eliminare o sostituire `home` quando la si ripristina da uno snapshot.
-- **Un solo percorso per file**: niente mount doppio (es. `/games` + `~/Games`), che con SELinux farebbe alternare le etichette a ogni `restorecon` a seconda del percorso usato. Qui `restorecon` assegna sempre le etichette della home.
-- **Niente bind mount di sottocartelle** di un unico subvolume: richiederebbero di montarlo anche altrove, tornando al doppio percorso.
+> [!WARNING]
+> **Salvataggi Proton:** `steamapps/compatdata` contiene i prefissi Wine dei giochi, e con essi i salvataggi dei giochi senza Steam Cloud. Restano fuori da snapshot e backup: salvali a parte con Ludusavi ([§50.7](#s50-7)), che li copia in una cartella della home inclusa nei backup.
 
-I subvolumi non li crea l'installer perché l'utente KDE nasce solo al primo avvio (plasma-setup): un mount point in `/home/<utente>` creato prima rovinerebbe permessi e skeleton della home. Li crea `02d-home-subvolumes.sh` ([§2.5](#s2-5)) dall'elenco in [`configs/btrfs/home-subvolumes.conf`](configs/btrfs/home-subvolumes.conf) (una riga per subvolume: nome, percorso relativo alla home e, facoltativo, `nocow`; oggi `games Games nocow`, `steam .local/share/Steam/steamapps nocow`, `nvcache .cache/nvidia nocow` e `appimages AppImages`): per isolare un'altra cartella basta aggiungere una riga e rilanciare lo script, con la cartella vuota o non ancora esistente (se contiene dati, spostali fuori prima e ricopiali dopo). Le voci `nocow` ricevono `chattr +C` (nessun copy-on-write, adatto ai file dei giochi riscritti di continuo: disattiva anche compressione e checksum su quei file); le altre restano copy-on-write, con compressione e checksum.
+<details id="s1-4-dettagli">
+<summary><b>Dettagli</b>: perché montati solo nella home, un subvolume per utente, perché non li crea l'installer, <code>nocow</code>, cache shader NVIDIA, AppImage</summary>
+<dl><dd>
 
-**Cache shader NVIDIA.** Il driver NVIDIA tiene in `~/.cache/nvidia/GLCache` gli shader compilati per tutto ciò che non passa dal pre-caching di Steam (Lutris, i giochi Steam con il pre-caching spento, ma anche KWin e Plasma). Con il limite alzato e lo sfoltimento spento ([§50.0.1](#s50-0-1)) arriva a diversi GB, e a ogni aggiornamento del driver va rifatta da capo: negli snapshot e nei backup sarebbero solo GB da ricopiare. Il subvolume `nvcache` la tiene fuori. La cartella la crea solo il driver NVIDIA (la Mesa di Fedora usa `~/.cache/mesa_shader_cache`), per questo `02d` va lanciato prima del [§10](#s10), quando è ancora vuota. I launcher Flatpak hanno la propria cache in `~/.var/app/<id>/cache`, che resta in `home`: va esclusa dai backup a mano ([§15](#s15)).
+<details open>
+<summary>Perché fuori da <code>home</code> ma montati solo nella home</summary>
 
-**AppImage.** Lo stesso modello vale per `~/AppImages`, la cartella in cui Gear Lever ([§16.9](#s16-9)) tiene gli AppImage: file eseguibili riscaricabili dalla loro sorgente, che a ogni aggiornamento vengono sostituiti per intero. Fuori dagli snapshot di `home` e dai backup non si accumulano versioni vecchie. Il subvolume `appimages` resta copy-on-write: per file eseguibili i checksum Btrfs servono, e non vengono riscritti sul posto. I dati delle app restano invece nella home ([§16.9](#s16-9)).
+> Ogni subvolume è `users/<utente>/<nome>` del livello top: fuori da `root` e `home` (non annidato), montato via `fstab` in un solo punto.
+>
+> - **Nessuna configurazione da cambiare** in Steam, Heroic, Flatpak, ecc.: i percorsi restano quelli predefiniti, dentro la home (accessibili anche ai Flatpak con accesso alla home).
+> - **Fuori dagli snapshot**: uno snapshot di `home` contiene solo la cartella vuota del mount point. A differenza di un subvolume annidato, non impedisce di eliminare o sostituire `home` quando la si ripristina da uno snapshot.
+> - **Un solo percorso per file**: niente mount doppio (es. `/games` + `~/Games`), che con SELinux farebbe alternare le etichette a ogni `restorecon` a seconda del percorso usato. Qui `restorecon` assegna sempre le etichette della home.
+> - **Niente bind mount di sottocartelle** di un unico subvolume: richiederebbero di montarlo anche altrove, tornando al doppio percorso.
 
-> **Salvataggi Proton:** `steamapps/compatdata` contiene i prefissi Wine dei giochi, e con essi i salvataggi dei giochi senza Steam Cloud. Restano fuori da snapshot e backup come il resto della libreria: se un gioco non usa Steam Cloud, salvali a parte con Ludusavi ([§50.7](#s50-7)), che li copia in una cartella della home inclusa nei backup.
+</details>
 
-I backup che lavorano per percorso (Veeam, restic) non rispettano i confini dei subvolumi come fa Snapper: i percorsi elencati in `home-subvolumes.conf` vanno esclusi esplicitamente ([§15](#s15)).
+<details open>
+<summary>Perché un subvolume per utente</summary>
+
+> `users` e `users/<utente>` sono cartelle normali; il nome dell'utente nel percorso fa sì che due utenti non montino mai gli stessi dati. Con un nome unico, `02d` lanciato da un secondo utente gli monterebbe i subvolumi del primo e gliene cederebbe la proprietà.
+
+</details>
+
+<details open>
+<summary>Perché non li crea l'installer</summary>
+
+> L'utente KDE nasce solo al primo avvio (plasma-setup): un mount point in `/home/<utente>` creato prima rovinerebbe permessi e skeleton della home.
+
+</details>
+
+<details open>
+<summary>Cosa cambia con <code>nocow</code></summary>
+
+> Le voci `nocow` ricevono `chattr +C`: nessun copy-on-write, adatto ai file dei giochi riscritti di continuo. Disattiva anche compressione e checksum su quei file. Le altre restano copy-on-write, con compressione e checksum.
+
+</details>
+
+<details open>
+<summary>Perché anche la cache shader NVIDIA</summary>
+
+> Il driver tiene in `~/.cache/nvidia/GLCache` gli shader compilati per tutto ciò che non passa dal pre-caching di Steam: Lutris, i giochi Steam con il pre-caching spento, ma anche KWin e Plasma. Con le impostazioni di [§50.0.1](#s50-0-1) arriva a diversi GB, e a ogni aggiornamento del driver va rifatta da capo: negli snapshot e nei backup sarebbero solo GB da ricopiare.
+>
+> La cartella la crea solo il driver NVIDIA (la Mesa di Fedora usa `~/.cache/mesa_shader_cache`). I launcher Flatpak hanno la propria cache in `~/.var/app/<id>/cache`, che resta in `home` e va esclusa dai backup ([§15](#s15)).
+
+</details>
+
+<details open>
+<summary>Perché anche gli AppImage</summary>
+
+> `~/AppImages` è la cartella in cui Gear Lever ([§16.9](#s16-9)) tiene gli AppImage: file eseguibili riscaricabili dalla loro sorgente, che a ogni aggiornamento vengono sostituiti per intero. Fuori dagli snapshot di `home` e dai backup non si accumulano versioni vecchie.
+>
+> Il subvolume `appimages` resta copy-on-write: per file eseguibili i checksum Btrfs servono, e non vengono riscritti sul posto. I dati delle app restano invece nella home.
+
+</details>
+
+<sub>*[ritorna ad inizio sezione](#s1-4-dettagli)*</sub>
+
+</dd></dl>
+</details>
 
 ---
 
@@ -225,17 +323,31 @@ I backup che lavorano per percorso (Veeam, restic) non rispettano i confini dei 
 
 ## 2. Installazione di Fedora 45 KDE Plasma
 
-**Secure Boot resta attivo per tutta l'installazione.** Shim, GRUB e kernel Fedora sono firmati con chiavi già presenti nel firmware. Ciò che Fedora non firma (moduli NVIDIA compilati da DKMS, kernel CachyOS) viene firmato con una **chiave personale**: lo script `02b` la crea prima del primo riavvio, e alla prima accensione la si registra come MOK. È lo stesso meccanismo che usa Bazzite ([§7](#s7)).
+**Secure Boot resta attivo per tutta l'installazione**, e i subvolumi non si creano a mano. Nella sessione live si lanciano due script: `02a`, prima dell'installer, prepara il layout; `02b`, dopo, crea la chiave personale per Secure Boot.
 
-**Il layout dei subvolumi non si crea a mano.** Il kickstart non è utilizzabile: sulle ISO live Anaconda lo ignora esplicitamente ("Kickstart is not supported on Live ISO installs"). Lo script `02a` installa invece nella sessione live un *drop-in* di configurazione Anaconda ([`configs/anaconda/99-fedora-guide.conf`](configs/anaconda/99-fedora-guide.conf)) che cambia il template del partizionamento automatico. "Usa l'intero disco" produce così direttamente il layout di [§1.2](#s1-2)/[§1.3](#s1-3), già con compressione `zstd:1`. La ISO non viene modificata: tutto vive nella RAM del live.
+<details>
+<summary>Come Secure Boot accetta ciò che Fedora non firma</summary>
+
+> Shim, GRUB e kernel Fedora sono firmati con chiavi già presenti nel firmware. Ciò che Fedora non firma (moduli NVIDIA compilati da DKMS, kernel CachyOS) viene firmato con una **chiave personale**: lo script `02b` la crea prima del primo riavvio, e alla prima accensione la si registra come MOK. È lo stesso meccanismo che usa Bazzite ([§7](#s7)).
+
+</details>
+
+<details>
+<summary>Come l'installer crea il layout, e perché non con un kickstart</summary>
+
+> Lo script `02a` installa nella sessione live un *drop-in* di configurazione Anaconda ([`configs/anaconda/99-fedora-guide.conf`](configs/anaconda/99-fedora-guide.conf)) che cambia il template del partizionamento automatico. "Usa l'intero disco" produce così direttamente il layout di [§1.2](#s1-2)/[§1.3](#s1-3), già con compressione `zstd:1`. La ISO non viene modificata: tutto vive nella RAM del live.
+>
+> Il kickstart non è utilizzabile: sulle ISO live Anaconda lo ignora esplicitamente ("Kickstart is not supported on Live ISO installs").
+
+</details>
 
 <a id="s2-1"></a>
 
 ### 2.1 Preparazione
 
 1. **Firmware UEFI** (Gigabyte X570): Secure Boot **attivo** in modalità **Standard** (chiavi di fabbrica: includono la CA Microsoft di terze parti che firma shim), CSM disattivato.
-2. Scarica la ISO **Fedora 45 KDE Plasma Desktop** e scrivila su una chiavetta con **[Fedora Media Writer](https://fedoraproject.org/workstation/download)**, disponibile anche per Windows. La chiavetta diventa in sola lettura: questo repository non ci sta sopra, si scarica dopo, nella sessione live ([§2.2](#s2-2)).
-3. Serve quindi una connessione a Internet durante l'installazione. Se non l'avrai, prepara il repository su una **seconda chiavetta** FAT32 o exFAT. Da Windows, con Git:
+2. Scarica la ISO **Fedora 45 KDE Plasma Desktop** e scrivila su una chiavetta con **[Fedora Media Writer](https://fedoraproject.org/workstation/download)**, disponibile anche per Windows. La chiavetta diventa in sola lettura: questo repository si scarica dopo, nella sessione live ([§2.2](#s2-2)), quindi serve una connessione a Internet.
+3. Se durante l'installazione non avrai Internet, prepara il repository su una **seconda chiavetta** FAT32 o exFAT. Da Windows, con Git:
 
    ```powershell
    git clone --recurse-submodules https://github.com/davidedg/guida-fedora.git Guida-Fedora
@@ -247,7 +359,7 @@ I backup che lavorano per percorso (Veeam, restic) non rispettano i confini dei 
 
 ### 2.2 Installazione
 
-4. Avvia dal USB in modalità UEFI. Nel live collegati alla rete, apri Konsole, scarica il repo (`git` c'è già) e lancia il primo script:
+4. Avvia dal USB in modalità UEFI. Nel live collegati alla rete, apri Konsole, scarica il repo (`git` c'è già) e lancia il primo script. Se l'installer era già aperto, chiudilo prima: legge la configurazione solo all'avvio.
 
    ```bash
    git clone --recurse-submodules https://github.com/davidedg/guida-fedora.git ~/Guida-Fedora
@@ -256,7 +368,7 @@ I backup che lavorano per percorso (Veeam, restic) non rispettano i confini dei 
    sudo bash scripts/02a-live-prepare-installer.sh
    ```
 
-   Gli script vanno lanciati con `bash` esplicito: non sono eseguibili. Se l'installer era già aperto, chiudilo prima: legge la configurazione solo all'avvio.
+   Gli script vanno lanciati con `bash` esplicito: non sono eseguibili.
 5. Avvia l'installer (**Install to Hard Drive**):
    - disco di destinazione: **solo** il Samsung 9100 Pro 8TB ([§1.1](#s1-1));
    - modalità: **Usa l'intero disco**;
@@ -269,17 +381,17 @@ I backup che lavorano per percorso (Veeam, restic) non rispettano i confini dei 
    sudo bash scripts/02b-live-finalize-install.sh
    ```
 
-   Lo script crea la chiave MOK e la mette in coda per la registrazione ([§7](#s7)). Ti chiederà una **password temporanea MOK**, che servirà una sola volta al passo 8. Usa **solo cifre**: MokManager legge la tastiera con il layout US, e con la tastiera italiana lettere e simboli finirebbero su tasti diversi.
+   Lo script crea la chiave MOK e la mette in coda per la registrazione. Ti chiederà una **password temporanea MOK**, che servirà una sola volta al passo 8. Usa **solo cifre**: MokManager legge la tastiera con il layout US ([§7](#s7)).
 8. Riavvia. Al primo avvio:
    - compare la schermata blu **MokManager**: *Enroll MOK* → *Continue* → *Yes* → password temporanea → *Reboot*. Se la salti o scade il timeout, vedi [§7](#s7);
-   - GRUB avvia Fedora direttamente; plasma-setup crea l'utente.
-   - Welcome Center, pagina "Enable Third Party Repositories": **non** premere il pulsante, solo *Next*. Attiverebbe i repo RPM Fusion per NVIDIA e Steam, incompatibili con negativo17 ([§6](#s6)). Se premuto per errore, lo script `06` li rispegne.
+   - GRUB avvia Fedora direttamente; plasma-setup crea l'utente;
+   - Welcome Center, pagina "Enable Third Party Repositories": **non** premere il pulsante, solo *Next*. Attiverebbe repo di RPM Fusion incompatibili con questa guida ([§6](#s6)). Se premuto per errore, lo script `06` li rispegne.
 
 <a id="s2-3"></a>
 
 ### 2.3 Verifica post-installazione
 
-Dopo il riavvio la copia del repo usata nel live non è più a portata di mano: clonalo di nuovo nella home, **con i submodule** (servono a [§9](#s9)). Da qui in poi tutti gli script si lanciano da questa cartella.
+La copia del repo usata nel live non è più a portata di mano: clonalo di nuovo nella home, con i submodule. Da qui in poi tutti gli script si lanciano da questa cartella.
 
 ```bash
 git clone --recurse-submodules https://github.com/davidedg/guida-fedora.git ~/Guida-Fedora
@@ -297,54 +409,142 @@ findmnt /boot                # nessun output = /boot sta nel subvolume root (cor
 mokutil --sb-state           # atteso: SecureBoot enabled
 ```
 
-La compressione la applica l'installer (partizionamento automatico + `btrfs_compression` nel drop-in), quindi non serve più modificare `fstab` a mano. Se per qualche motivo mancasse:
+<details>
+<summary><b>Problema:</b> in <code>fstab</code> manca <code>compress=zstd:1</code></summary>
 
-```bash
-sudo sed -i.bkp '/ btrfs / s/subvol=[^ ,]*/&,compress=zstd:1/' /etc/fstab && sudo reboot
-```
+> La compressione la applica l'installer (partizionamento automatico + `btrfs_compression` nel drop-in), quindi di norma non serve modificare `fstab` a mano. Se per qualche motivo mancasse:
+>
+> ```bash
+> sudo sed -i.bkp '/ btrfs / s/subvol=[^ ,]*/&,compress=zstd:1/' /etc/fstab && sudo reboot
+> ```
+
+</details>
 
 <a id="s2-4"></a>
 
 ### 2.4 Swap su disco (opzionale)
 
-Fedora usa come swap solo **zram**: un dispositivo compresso che sta in RAM (8 GB, `swapon --show` → `/dev/zram0`). Con 64 GB di RAM basta quasi sempre. Uno swap su disco serve solo come valvola di sfogo quando zram si riempie: VM grandi, modelli LLM in RAM, compilazioni pesanti. Senza, in quei casi interviene `systemd-oomd` e chiude i processi.
+Fedora usa come swap solo **zram**, un dispositivo compresso che sta in RAM (8 GB). Con 64 GB di RAM basta quasi sempre. Uno swap su disco serve solo come valvola di sfogo quando zram si riempie (VM grandi, modelli LLM in RAM, compilazioni pesanti): senza, in quei casi `systemd-oomd` chiude i processi.
 
-Su Btrfs lo swap su file si può fare, con due vincoli: il file dev'essere senza copy-on-write e senza compressione, e il subvolume che lo contiene **non può essere snapshottato** finché lo swap è attivo. Per questo lo script crea un subvolume dedicato a livello top, come quelli dei giochi ([§1.4](#s1-4)), fuori da `root` e quindi da Snapper.
+Si lancia sul **sistema installato**, in qualsiasi momento dopo il primo avvio:
 
 ```bash
 sudo SWAP_SIZE=32G bash scripts/02c-swap-subvolume.sh    # senza SWAP_SIZE: 16 GB (default)
 swapon --show                                            # zram0 (PRIO 100) e /var/swap/swapfile (PRIO 10)
 ```
 
-A differenza di `02a` e `02b`, questo script gira sul **sistema installato**, in qualsiasi momento dopo il primo avvio. In ordine:
+Se usi backup che lavorano per percorso, escludi `/var/swap` ([§15](#s15)).
 
-1. crea il subvolume `swap` a livello top e lo monta in `/var/swap` (riga in `fstab`, con copia di sicurezza `fstab.bkp.<data>`);
-2. crea `/var/swap/swapfile` con `btrfs filesystem mkswapfile`, che lo prepara già senza copy-on-write;
-3. gli assegna l'etichetta SELinux `swapfile_t` (`semanage fcontext`): nessun percorso la riceve da solo;
-4. aggiunge lo swapfile a `fstab` con priorità 10 e lo attiva.
+<details id="s2-4-dettagli">
+<summary><b>Dettagli</b>: passi dello script, quando viene usato, vincoli di Btrfs, manutenzione, cambiare dimensione o togliere</summary>
+<dl><dd>
 
-zram ha priorità 100, quindi il kernel usa prima zram e scrive sul disco solo quando zram è pieno. zswap resta spento ([§11](#s11)).
+<details open>
+<summary>Cosa fa lo script, passo per passo</summary>
 
-- **Non abilita l'ibernazione**: è esclusa dal lockdown ([§11](#s11)), e questo swap non cambia nulla.
-- **Backup**: escludi `/var/swap` dai job che lavorano per percorso ([§15](#s15)).
-- **Manutenzione Btrfs**: con lo swapfile attivo non si possono fare `balance` né sostituzioni di disco sulle zone che occupa. Prima di quelle operazioni: `sudo swapoff /var/swap/swapfile`.
-- **Cambiare dimensione o toglierlo**: `sudo swapoff /var/swap/swapfile && sudo rm /var/swap/swapfile`, poi rilancia lo script con la nuova `SWAP_SIZE`. Per toglierlo del tutto cancella anche le due righe di `fstab` che citano `/var/swap`.
+> 1. Crea il subvolume `swap` a livello top e lo monta in `/var/swap` (riga in `fstab`, con copia di sicurezza `fstab.bkp.<data>`).
+> 2. Crea `/var/swap/swapfile` con `btrfs filesystem mkswapfile`, che lo prepara già senza copy-on-write.
+> 3. Gli assegna l'etichetta SELinux `swapfile_t` (`semanage fcontext`): nessun percorso la riceve da solo.
+> 4. Aggiunge lo swapfile a `fstab` con priorità 10 e lo attiva.
+
+</details>
+
+<details open>
+<summary>Quando viene usato</summary>
+
+> zram ha priorità 100, quindi il kernel usa prima zram e scrive sul disco solo quando zram è pieno. zswap resta spento ([§11.6](#s11-6)). L'ibernazione resta esclusa dal lockdown ([§11.5](#s11-5)): questo swap non cambia nulla.
+
+</details>
+
+<details open>
+<summary>Perché un subvolume dedicato</summary>
+
+> Su Btrfs lo swap su file ha due vincoli: il file dev'essere senza copy-on-write e senza compressione, e il subvolume che lo contiene **non può essere snapshottato** finché lo swap è attivo. Per questo sta in un subvolume a livello top, come quelli dei giochi ([§1.4](#s1-4)), fuori da `root` e quindi da Snapper.
+
+</details>
+
+<details open>
+<summary>Prima di un <code>balance</code> o di sostituire un disco</summary>
+
+> Con lo swapfile attivo queste operazioni non si possono fare sulle zone che occupa. Prima: `sudo swapoff /var/swap/swapfile`.
+
+</details>
+
+<details open>
+<summary>Cambiare dimensione o toglierlo</summary>
+
+> `sudo swapoff /var/swap/swapfile && sudo rm /var/swap/swapfile`, poi rilancia lo script con la nuova `SWAP_SIZE`. Per toglierlo del tutto cancella anche le due righe di `fstab` che citano `/var/swap`.
+
+</details>
+
+<sub>*[ritorna ad inizio sezione](#s2-4-dettagli)*</sub>
+
+</dd></dl>
+</details>
 
 <a id="s2-5"></a>
 
 ### 2.5 Subvolumi della home: dati giochi e AppImage
 
+Crea i subvolumi per i dati dei giochi, la cache shader NVIDIA e gli AppImage ([§1.4](#s1-4)). Si lancia sul **sistema installato**, con le cartelle ancora vuote:
+
 ```bash
 sudo bash scripts/02d-home-subvolumes.sh
 ```
 
-Crea i subvolumi della home di [§1.3](#s1-3)/[§1.4](#s1-4) (`games` → `~/Games`, `steam` → `~/.local/share/Steam/steamapps`, `nvcache` → `~/.cache/nvidia`, `appimages` → `~/AppImages`), elencati in [`configs/btrfs/home-subvolumes.conf`](configs/btrfs/home-subvolumes.conf). Come `02c` gira sul **sistema installato**, perché l'utente nasce solo al primo avvio; va lanciato **prima del driver NVIDIA ([§10](#s10))**, perché il driver crea `~/.cache/nvidia` al primo login della sessione grafica, e comunque prima di Gear Lever ([§16.9](#s16-9)), di Steam e dei launcher ([§50](#s50)), con le cartelle ancora vuote. Se aggiungi una voce su un sistema già configurato e la cartella esiste già: per `~/.cache/nvidia` basta cancellarla (è una cache) da una console testuale (Ctrl+Alt+F3) con Plasma chiuso, poi rilanciare lo script; per le altre sposta fuori i dati e ricopiali dopo. Per ogni voce:
+> [!NOTE]
+> Va lanciato **prima del driver NVIDIA ([§10](#s10))**, che crea `~/.cache/nvidia` al primo login della sessione grafica, e prima di Gear Lever ([§16.9](#s16-9)), di Steam e dei launcher ([§50](#s50)).
 
-1. crea il subvolume `users/<utente>/<nome>` sotto il livello top, se non c'è (`<utente>` è chi lancia `sudo`);
-2. aggiunge la riga in `/etc/fstab` (con copia di sicurezza `fstab.bkp.<data>`) e lo monta nella home di quell'utente;
-3. imposta il proprietario e le etichette SELinux della home e, per le voci `nocow`, `chattr +C` finché la cartella è vuota.
+<details id="s2-5-dettagli">
+<summary><b>Dettagli</b>: passi dello script, aggiungere una cartella, cartella che esiste già, altri utenti</summary>
+<dl><dd>
 
-È idempotente: i percorsi già montati vengono saltati, quelli con dati dentro vengono segnalati e non toccati. Per un altro utente si rilancia con `sudo` da quell'utente, dopo il suo primo login: avrà i suoi subvolumi. Per isolare un'altra cartella, vedi [§1.4](#s1-4).
+<details open>
+<summary>Cosa fa lo script, passo per passo</summary>
+
+> Per ogni voce di [`configs/btrfs/home-subvolumes.conf`](configs/btrfs/home-subvolumes.conf):
+>
+> 1. crea il subvolume `users/<utente>/<nome>` sotto il livello top, se non c'è (`<utente>` è chi lancia `sudo`);
+> 2. aggiunge la riga in `/etc/fstab` (con copia di sicurezza `fstab.bkp.<data>`) e lo monta nella home di quell'utente;
+> 3. imposta il proprietario e le etichette SELinux della home e, per le voci `nocow`, `chattr +C` finché la cartella è vuota.
+>
+> È idempotente: i percorsi già montati vengono saltati, quelli con dati dentro vengono segnalati e non toccati.
+
+</details>
+
+<details open>
+<summary>Aggiungere un'altra cartella</summary>
+
+> Aggiungi una riga a `home-subvolumes.conf` e rilancia lo script, con la cartella vuota o non ancora esistente. Ogni riga contiene il nome del subvolume, il percorso relativo alla home e, facoltativo, `nocow` ([§1.4](#s1-4)). Oggi:
+>
+> ```
+> games      Games                          nocow
+> steam      .local/share/Steam/steamapps   nocow
+> nvcache    .cache/nvidia                  nocow
+> appimages  AppImages
+> ```
+
+</details>
+
+<details open>
+<summary>Se la cartella esiste già e contiene dati</summary>
+
+> - `~/.cache/nvidia`: basta cancellarla (è una cache) da una console testuale (Ctrl+Alt+F3) con Plasma chiuso, poi rilanciare lo script.
+> - Le altre: sposta fuori i dati, rilancia lo script e ricopiali dopo.
+
+</details>
+
+<details open>
+<summary>Altri utenti</summary>
+
+> Si rilancia con `sudo` da quell'utente, dopo il suo primo login: avrà i suoi subvolumi.
+
+</details>
+
+<sub>*[ritorna ad inizio sezione](#s2-5-dettagli)*</sub>
+
+</dd></dl>
+</details>
 
 Script: [`scripts/02a-live-prepare-installer.sh`](scripts/02a-live-prepare-installer.sh), [`scripts/02b-live-finalize-install.sh`](scripts/02b-live-finalize-install.sh), [`scripts/02c-swap-subvolume.sh`](scripts/02c-swap-subvolume.sh), [`scripts/02d-home-subvolumes.sh`](scripts/02d-home-subvolumes.sh)
 
@@ -354,19 +554,65 @@ Script: [`scripts/02a-live-prepare-installer.sh`](scripts/02a-live-prepare-insta
 
 ## 3. Primo Avvio: DNF, Hostname e Aggiornamento
 
-Prima lo script, poi l'aggiornamento completo, che ne beneficia già. Il riavvio finale serve anche a [§10](#s10): il driver NVIDIA va installato con in esecuzione l'ultimo kernel installato.
-
-Lo script fa cinque cose:
-
-- **Download paralleli di DNF:** `max_parallel_downloads=10` (il default di dnf5 è 3), scritto in un file a parte, `/etc/dnf/libdnf5.conf.d/90-custom-settings.conf`, senza modificare `dnf.conf`. Gli altri ritocchi che si trovano spesso in giro restano ai valori predefiniti: `fastestmirror` sceglie il mirror misurando solo la latenza, e la metalink di Fedora li ordina già; `defaultyes` è una preferenza personale.
-- **Istanze inotify:** `fs.inotify.max_user_instances = 256` in `/etc/sysctl.d/90-fedora-guide.conf`. inotify è il meccanismo con cui un programma si fa avvisare quando cambiano file o cartelle: ogni programma apre una o più istanze, e il limite per utente è 128 (default del kernel, Fedora non lo cambia). VS Code con i suoi language server, Dolphin, Krusader, Baloo e Steam aperti insieme possono esaurirle: i programmi smettono di vedere le modifiche ai file o segnalano `too many open files`. Il numero di file seguiti (`max_user_watches`) è un altro limite, che il kernel scala già con la RAM. Verifica: `sysctl fs.inotify.max_user_instances`.
-- **Protezione da ptrace:** `kernel.yama.ptrace_scope = 1`, nello stesso file. Impedisce a un programma di leggere la memoria degli altri programmi dello stesso utente, per esempio quella del browser. Si spegne e si riaccende a caldo: vedi [§3.2](#s3-2).
-- **Hostname statico:** plasma-setup chiede un hostname al primo avvio ma **non lo salva**. `/etc/hostname` resta vuoto e il nome in uso cambia nel corso dell'avvio: prima è `fedora`, il default di systemd, poi NetworkManager lo sostituisce con quello del DNS inverso (`from address lookup`). Può essere per esempio `localhost-live.<dominio>`, se il router ricorda il nome della sessione live. Non c'è quindi un nome affidabile da copiare: se l'hostname statico manca, lo script lo chiede. Per non farlo chiedere: `sudo NEW_HOSTNAME=<nome> bash scripts/03-first-boot.sh`. Verifica: `hostnamectl` deve mostrare lo stesso nome in *Static hostname* e *Transient hostname*.
-- **Residui della live:** rimuove `anaconda-live`, che serve solo a lanciare l'installer dalla sessione live e resta installato dopo l'installazione (con la sua unica dipendenza, `python3-dbus-next`).
+Prepara DNF, hostname e alcune impostazioni del kernel, poi aggiorna tutto il sistema e riavvia:
 
 ```bash
 sudo bash scripts/03-first-boot.sh && sudo dnf update -y && sudo reboot
 ```
+
+L'aggiornamento viene dopo lo script perché ne beneficia già. Se l'hostname non è impostato, lo script lo chiede. Il riavvio finale serve anche a [§10](#s10): il driver NVIDIA va installato con in esecuzione l'ultimo kernel installato.
+
+<details id="s3-dettagli">
+<summary><b>Dettagli</b>: download paralleli, istanze inotify, protezione da ptrace, hostname, residui della live</summary>
+<dl><dd>
+
+<details open>
+<summary>Download paralleli di DNF</summary>
+
+> Imposta `max_parallel_downloads=10` (il default di dnf5 è 3) in un file a parte, `/etc/dnf/libdnf5.conf.d/90-custom-settings.conf`, senza modificare `dnf.conf`.
+>
+> Gli altri ritocchi che si trovano spesso in giro restano ai valori predefiniti: `fastestmirror` sceglie il mirror misurando solo la latenza, e la metalink di Fedora li ordina già; `defaultyes` è una preferenza personale.
+
+</details>
+
+<details open>
+<summary>Più istanze inotify</summary>
+
+> Imposta `fs.inotify.max_user_instances = 256` in `/etc/sysctl.d/90-fedora-guide.conf`. Verifica: `sysctl fs.inotify.max_user_instances`.
+>
+> inotify è il meccanismo con cui un programma si fa avvisare quando cambiano file o cartelle: ogni programma apre una o più istanze, e il limite per utente è 128 (default del kernel, Fedora non lo cambia). VS Code con i suoi language server, Dolphin, Krusader, Baloo e Steam aperti insieme possono esaurirle: i programmi smettono di vedere le modifiche ai file o segnalano `too many open files`.
+>
+> Il numero di file seguiti (`max_user_watches`) è un altro limite, che il kernel scala già con la RAM.
+
+</details>
+
+<details open>
+<summary>Protezione da ptrace</summary>
+
+> Imposta `kernel.yama.ptrace_scope = 1`, nello stesso file. Impedisce a un programma di leggere la memoria degli altri programmi dello stesso utente, per esempio quella del browser. Si spegne e si riaccende a caldo ([§3.2](#s3-2)).
+
+</details>
+
+<details open>
+<summary>Hostname statico</summary>
+
+> plasma-setup chiede un hostname al primo avvio ma **non lo salva**. `/etc/hostname` resta vuoto e il nome in uso cambia nel corso dell'avvio: prima è `fedora`, il default di systemd, poi NetworkManager lo sostituisce con quello del DNS inverso (`from address lookup`). Può essere per esempio `localhost-live.<dominio>`, se il router ricorda il nome della sessione live. Non c'è quindi un nome affidabile da copiare, e lo script lo chiede.
+>
+> Per non farlo chiedere: `sudo NEW_HOSTNAME=<nome> bash scripts/03-first-boot.sh`. Verifica: `hostnamectl` deve mostrare lo stesso nome in *Static hostname* e *Transient hostname*.
+
+</details>
+
+<details open>
+<summary>Residui della live</summary>
+
+> Rimuove `anaconda-live`, che serve solo a lanciare l'installer dalla sessione live e resta installato dopo l'installazione (con la sua unica dipendenza, `python3-dbus-next`).
+
+</details>
+
+<sub>*[ritorna ad inizio sezione](#s3-dettagli)*</sub>
+
+</dd></dl>
+</details>
 
 Script: [`scripts/03-first-boot.sh`](scripts/03-first-boot.sh)
 
@@ -381,21 +627,45 @@ echo 'kernel.sysrq = 244' | sudo tee /etc/sysctl.d/91-sysrq.conf
 sudo sysctl -p /etc/sysctl.d/91-sysrq.conf
 ```
 
-Il valore è una somma di bit, uno per gruppo di tasti: 4 tastiera (R), 16 sync (S), 32 sola lettura (U), 64 segnali ai processi (E, I, F), 128 riavvio e spegnimento (B, O). Restano esclusi 2 (livello dei messaggi), 8 (informazioni di debug e crash voluto del kernel, C) e 256 (priorità dei processi real-time). `1` abiliterebbe tutto.
+Con il sistema bloccato:
 
-Con il sistema bloccato, tenendo premuti Alt+SysRq, premere a un paio di secondi di distanza **R E I S U B**: riprende la tastiera dal server grafico, chiede a tutti i processi di chiudersi, poi li termina, scrive i dati sui dischi, rimonta i filesystem in sola lettura, riavvia. Prima di arrivare al riavvio si può provare **Alt+SysRq+F**: chiama l'OOM killer, che termina il processo che occupa più memoria, e spesso sblocca il sistema senza riavviare.
+1. Prova **Alt+SysRq+F**: chiama l'OOM killer, che termina il processo che occupa più memoria. Spesso sblocca il sistema senza riavviare.
+2. Se non basta, tieni premuti Alt+SysRq e premi a un paio di secondi di distanza **R E I S U B**: riprende la tastiera dal server grafico, chiede a tutti i processi di chiudersi, poi li termina, scrive i dati sui dischi, rimonta i filesystem in sola lettura, riavvia.
 
-Prova senza rischi, con un terminale aperto su `sudo journalctl -kf`: Alt+SysRq+S deve stampare `Emergency Sync complete`, Alt+SysRq+W (escluso da 244) `This sysrq operation is disabled`. Su una VM la combinazione può essere intercettata dal sistema ospite.
+<details>
+<summary>Cosa significa il valore 244</summary>
+
+> È una somma di bit, uno per gruppo di tasti:
+>
+> | Bit | Gruppo | Tasti | In 244 |
+> |---|---|---|---|
+> | 2 | livello dei messaggi | | no |
+> | 4 | tastiera | R | sì |
+> | 8 | informazioni di debug e crash voluto del kernel | C | no |
+> | 16 | sync | S | sì |
+> | 32 | sola lettura | U | sì |
+> | 64 | segnali ai processi | E, I, F | sì |
+> | 128 | riavvio e spegnimento | B, O | sì |
+> | 256 | priorità dei processi real-time | | no |
+>
+> `1` abiliterebbe tutto.
+
+</details>
+
+<details>
+<summary>Prova senza rischi</summary>
+
+> Con un terminale aperto su `sudo journalctl -kf`: Alt+SysRq+S deve stampare `Emergency Sync complete`, Alt+SysRq+W (escluso da 244) `This sysrq operation is disabled`. Su una VM la combinazione può essere intercettata dal sistema ospite.
+
+</details>
 
 <a id="s3-2"></a>
 
 ### 3.2 Protezione da ptrace: spegnerla e riaccenderla
 
-`ptrace` è la funzione del kernel con cui un debugger legge e controlla un altro processo. Con `kernel.yama.ptrace_scope = 1` un processo può farlo solo con i programmi che ha avviato lui, o con quelli che lo autorizzano. Con `0` può farlo con quasi tutti i processi dello stesso utente. `1` è il default del kernel e la scelta di Fedora 45, ma su KDE il gestore dei crash (`plasma-drkonqi`) si porta dietro `elfutils` e quindi `yama-ptrace-enable`, che lo rimette a `0`.
+Con la protezione attiva ([§3](#s3)) un debugger non può agganciarsi a un processo **già in esecuzione**: `gdb -p`, `strace -p`, l'attach a un PID in VS Code per C/C++ e Python. L'avvio di un programma dal debugger funziona come prima (F5 in VS Code).
 
-È una riduzione del rischio, non una barriera: un malware che gira come il tuo utente può ancora modificare i tuoi file o interrogare il portachiavi.
-
-Con `1` l'avvio di un programma dal debugger funziona come prima (F5 in VS Code). Si blocca l'aggancio a un processo **già in esecuzione**: `gdb -p`, `strace -p`, l'attach a un PID in VS Code per C/C++ e Python. Per un singolo caso basta lanciare il debugger con `sudo`, altrimenti si spegne la protezione, senza riavviare né il sistema né i programmi. Lo script installa per questo la voce di menu **Set ptrace_scope**, che apre una finestra con i tre valori (selezionato quello attuale). Da terminale è lo stesso comando ([configs/bin/ptrace-scope](configs/bin/ptrace-scope)):
+Per un singolo caso basta lanciare il debugger con `sudo`. Altrimenti si spegne la protezione, senza riavviare né il sistema né i programmi, dalla voce di menu **Set ptrace_scope** o da terminale:
 
 ```bash
 ptrace-scope      # mostra il valore attuale e chiede quello nuovo
@@ -403,14 +673,56 @@ ptrace-scope 0    # spenta
 ptrace-scope 1    # riaccesa
 ```
 
-L'autorizzazione passa da polkit, come per `run0-gui` ([§8.1](#s8-1)). Il cambiamento dura fino al riavvio (non fino al logout), poi la protezione torna attiva da sola. Per tenerla spenta anche dopo il riavvio si usa un file letto dopo quello dello script; per tornare indietro si cancella il file e la si riaccende con `ptrace-scope 1`:
+Il cambiamento dura fino al riavvio (non fino al logout), poi la protezione torna attiva da sola.
 
-```bash
-echo 'kernel.yama.ptrace_scope = 0' | sudo tee /etc/sysctl.d/91-ptrace.conf
-sudo sysctl -p /etc/sysctl.d/91-ptrace.conf
-```
+<details id="s3-2-dettagli">
+<summary><b>Dettagli</b>: cos'è ptrace e perché limitarlo, il comando <code>ptrace-scope</code>, spegnerla in modo permanente, perché non <code>2</code> o <code>3</code></summary>
+<dl><dd>
 
-Come valore fisso non usare `2` o `3`: `2` blocca anche F5 per C/C++ e l'eccezione con cui Wine e Proton autorizzano `wineserver` (un programma Windows che legge o scrive la memoria di un altro riceve «accesso negato», errore 5); `3` disattiva ptrace del tutto e non si può cambiare fino al riavvio.
+<details open>
+<summary>Cos'è ptrace e perché limitarlo</summary>
+
+> `ptrace` è la funzione del kernel con cui un debugger legge e controlla un altro processo. Con `kernel.yama.ptrace_scope = 1` un processo può farlo solo con i programmi che ha avviato lui, o con quelli che lo autorizzano. Con `0` può farlo con quasi tutti i processi dello stesso utente.
+>
+> `1` è il default del kernel e la scelta di Fedora 45, ma su KDE il gestore dei crash (`plasma-drkonqi`) si porta dietro `elfutils` e quindi `yama-ptrace-enable`, che lo rimette a `0`.
+>
+> È una riduzione del rischio, non una barriera: un malware che gira come il tuo utente può ancora modificare i tuoi file o interrogare il portachiavi.
+
+</details>
+
+<details open>
+<summary>Il comando <code>ptrace-scope</code></summary>
+
+> Lo installa lo script di [§3](#s3), insieme alla voce di menu, che apre una finestra con i tre valori (selezionato quello attuale). Da terminale è lo stesso comando ([configs/bin/ptrace-scope](configs/bin/ptrace-scope)). L'autorizzazione passa da polkit, come per `run0-gui` ([§8.1](#s8-1)).
+
+</details>
+
+<details open>
+<summary>Tenerla spenta anche dopo il riavvio</summary>
+
+> Si usa un file letto dopo quello dello script:
+>
+> ```bash
+> echo 'kernel.yama.ptrace_scope = 0' | sudo tee /etc/sysctl.d/91-ptrace.conf
+> sudo sysctl -p /etc/sysctl.d/91-ptrace.conf
+> ```
+>
+> Per tornare indietro si cancella il file e la si riaccende con `ptrace-scope 1`.
+
+</details>
+
+<details open>
+<summary>Perché non usare <code>2</code> o <code>3</code> come valore fisso</summary>
+
+> - `2` blocca anche F5 per C/C++ e l'eccezione con cui Wine e Proton autorizzano `wineserver`: un programma Windows che legge o scrive la memoria di un altro riceve «accesso negato», errore 5.
+> - `3` disattiva ptrace del tutto e non si può cambiare fino al riavvio.
+
+</details>
+
+<sub>*[ritorna ad inizio sezione](#s3-2-dettagli)*</sub>
+
+</dd></dl>
+</details>
 
 ---
 
@@ -418,7 +730,7 @@ Come valore fisso non usare `2` o `3`: `2` blocca anche F5 per C/C++ e l'eccezio
 
 ## 4. Impostazioni Internazionali
 
-Lingua del sistema (inglese) e tastiera (italiana) si scelgono nell'installer e restano quelle. Mancano i **formati regionali**: valuta in euro, virgola decimale, carta A4, unità metriche, date giorno/mese/anno con orario a 24 ore. Di solito si impostano a mano in *System Settings → Region & Language*; lo script fa lo stesso, e in più li imposta a livello di sistema.
+Lingua del sistema (inglese) e tastiera (italiana) si scelgono nell'installer e restano quelle. Lo script imposta i **formati regionali**: valuta in euro, virgola decimale, carta A4, unità metriche, date giorno/mese/anno con orario a 24 ore.
 
 ```bash
 sudo bash scripts/04-locale.sh
@@ -430,14 +742,6 @@ sudo bash scripts/04-locale.sh
 | Date e ore | `LC_TIME` | `en_GB.UTF-8` | `Sat 14 Nov`, `14/11/2026`, 24 ore, settimana da lunedì |
 | Lingua | `LANG` | non toccata | menu e messaggi in inglese |
 
-Un locale è `lingua_PAESE`: la lingua decide i nomi (giorni, mesi), il paese le convenzioni. Per questo le date usano `en_GB` (inglese, Regno Unito): nomi in inglese ma ordine giorno/mese/anno e 24 ore, come in Italia. Con `en_US` sarebbero mese/giorno/anno con AM/PM; con `it_IT` anche `date` e `ls -l` scriverebbero `sab 14 nov`.
-
-Cosa fa lo script:
-
-1. Installa i `glibc-langpack-*` necessari (`it`; `en` c'è già): senza, il locale non esiste e `localectl` lo rifiuta.
-2. `localectl set-locale` con le otto categorie: finiscono in `/etc/locale.conf` e valgono per tutti gli utenti, anche fuori da Plasma (terminali, console).
-3. Scrive gli stessi valori in `~/.config/plasma-localerc` dell'utente, con `kwriteconfig6`: è il file di *Region & Language*. I programmi userebbero comunque i formati di sistema, ma quella pagina mostra solo ciò che trova nel suo file: senza, riporterebbe "Standard format for American English" su ogni riga.
-
 Valgono dal prossimo riavvio. Verifica:
 
 ```bash
@@ -446,9 +750,51 @@ locale currency_symbol     # €
 date                       # Sat 14 Nov 23:58:51 CET 2026
 ```
 
-In *Region & Language* devono comparire gli esempi italiani da Numbers a Phone Numbers (`1000,01`, `24,00 €`, Metric, A4, `+39 …`), Time in inglese con data giorno/mese/anno e orario a 24 ore, Language American English. Due cose normali: le righe impostate non riportano più la dicitura "Standard format for …" (compare solo sui valori non impostati), e Numbers mostra `1000,01` senza punto perché per l'italiano Qt separa le migliaia solo da cinque cifre (`10.000`).
+<details id="s4-dettagli">
+<summary><b>Dettagli</b>: perché le date in <code>en_GB</code>, passi dello script, cosa mostra <i>Region &amp; Language</i>, variabili</summary>
+<dl><dd>
 
-Le due scelte sono variabili: `REGION_LOCALE` (formati) e `TIME_LOCALE` (date). Per avere anche le date in italiano: `sudo TIME_LOCALE=it_IT.UTF-8 bash scripts/04-locale.sh`.
+<details open>
+<summary>Perché le date usano <code>en_GB</code></summary>
+
+> Un locale è `lingua_PAESE`: la lingua decide i nomi (giorni, mesi), il paese le convenzioni. `en_GB` (inglese, Regno Unito) dà nomi in inglese ma ordine giorno/mese/anno e 24 ore, come in Italia. Con `en_US` sarebbero mese/giorno/anno con AM/PM; con `it_IT` anche `date` e `ls -l` scriverebbero `sab 14 nov`.
+
+</details>
+
+<details open>
+<summary>Cosa fa lo script, passo per passo</summary>
+
+> Fa ciò che di solito si fa a mano in *System Settings → Region & Language*, e in più imposta i formati a livello di sistema.
+>
+> 1. Installa i `glibc-langpack-*` necessari (`it`; `en` c'è già): senza, il locale non esiste e `localectl` lo rifiuta.
+> 2. `localectl set-locale` con le otto categorie: finiscono in `/etc/locale.conf` e valgono per tutti gli utenti, anche fuori da Plasma (terminali, console).
+> 3. Scrive gli stessi valori in `~/.config/plasma-localerc` dell'utente, con `kwriteconfig6`: è il file di *Region & Language*. I programmi userebbero comunque i formati di sistema, ma quella pagina mostra solo ciò che trova nel suo file: senza, riporterebbe "Standard format for American English" su ogni riga.
+
+</details>
+
+<details open>
+<summary>Cosa deve mostrare <i>Region &amp; Language</i></summary>
+
+> Esempi italiani da Numbers a Phone Numbers (`1000,01`, `24,00 €`, Metric, A4, `+39 …`), Time in inglese con data giorno/mese/anno e orario a 24 ore, Language American English.
+>
+> Due cose normali:
+>
+> - le righe impostate non riportano più la dicitura "Standard format for …" (compare solo sui valori non impostati);
+> - Numbers mostra `1000,01` senza punto perché per l'italiano Qt separa le migliaia solo da cinque cifre (`10.000`).
+
+</details>
+
+<details open>
+<summary>Cambiare le scelte</summary>
+
+> Le due scelte sono variabili: `REGION_LOCALE` (formati) e `TIME_LOCALE` (date). Per avere anche le date in italiano: `sudo TIME_LOCALE=it_IT.UTF-8 bash scripts/04-locale.sh`.
+
+</details>
+
+<sub>*[ritorna ad inizio sezione](#s4-dettagli)*</sub>
+
+</dd></dl>
+</details>
 
 Script: [`scripts/04-locale.sh`](scripts/04-locale.sh)
 
@@ -1949,7 +2295,7 @@ Script: [`scripts/99-verify.sh`](scripts/99-verify.sh)
 ## Fonti e Crediti
 
 - Struttura/formato: [26zl/fedora-kde-setup](https://github.com/26zl/fedora-kde-setup)
-- Filesystem/Btrfs: [SysGuides/sysguides-snapper-fedora](https://github.com/SysGuides/sysguides-snapper-fedora), [grub-btrfs](https://github.com/Antynea/grub-btrfs), [guida Btrfs con /boot nel subvolume root](https://sysguides.com/fedora-44-full-disk-encryption-with-btrfs-snapshot-and-rollback-support) (ripresa senza cifratura)
+- Filesystem/Btrfs: [SysGuides/sysguides-snapper-fedora](https://github.com/SysGuides/sysguides-snapper-fedora), [grub-btrfs](https://github.com/Antynea/grub-btrfs), [guida Btrfs con /boot nel subvolume root](https://sysguides.com/fedora-44-full-disk-encryption-with-btrfs-snapshot-and-rollback-support) (scritta per Fedora 44, valida anche per la 45; ripresa senza cifratura)
 - Installer: [configurazione Anaconda (`anaconda.conf`, profili)](https://github.com/rhinstaller/anaconda/tree/main/data), [`liveinst`: kickstart non supportato sulle live](https://github.com/rhinstaller/anaconda/blob/main/data/liveinst/liveinst)
 - Codec, driver NVIDIA, Steam: [negativo17 — Multimedia](https://negativo17.org/multimedia/), [NVIDIA driver](https://negativo17.org/nvidia-driver/), [Changes to the NVIDIA driver packages (1/10/2026)](https://negativo17.org/changes-to-the-nvidia-driver-packages/), [Updates to the Steam package (21/5/2026)](https://negativo17.org/updates-to-the-steam-package/)
 - Steam client Linux a 64 bit: [GamingOnLinux, aggiornamento dell'11/11/2026](https://www.gamingonlinux.com/2026/11/steam-update-for-november-11-brings-a-64bit-linux-client-steam-achievement-sets-and-more/)

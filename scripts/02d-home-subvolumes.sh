@@ -61,7 +61,7 @@ for i in "${!HOME_SUBVOL_NAMES[@]}"; do
       continue
     fi
     if [ -d "$target" ] && [ -n "$(ls -A "$target")" ]; then
-      warn "$target non è vuota: spostane il contenuto altrove, rilancia, poi ricopialo dentro (§1.4). Saltato."
+      warn "$target non è vuota: spostane il contenuto altrove, rilancia, poi ricopialo dentro (§2.5). Saltato."
       continue
     fi
 
