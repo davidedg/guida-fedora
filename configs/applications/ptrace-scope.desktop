@@ -1,0 +1,11 @@
+# Menu entry for ptrace-scope (guide §3.2), installed in /usr/local/share/applications by
+# scripts/03-first-boot.sh.
+[Desktop Entry]
+Type=Application
+Name=Set ptrace_scope
+Comment=Change kernel.yama.ptrace_scope until the next reboot
+Exec=/usr/local/bin/ptrace-scope
+Icon=preferences-security
+Terminal=false
+Categories=System;
+Keywords=ptrace;yama;debug;gdb;strace;sysctl;

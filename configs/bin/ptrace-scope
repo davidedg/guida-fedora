@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# ptrace-scope (guide §3.2): change kernel.yama.ptrace_scope until the next reboot, leaving the
+# files in /etc/sysctl.d alone (their value comes back at boot).
+# Installed in /usr/local/bin by scripts/03-first-boot.sh. Usage: ptrace-scope [0|1|2]
+# Without arguments it asks for the value: text menu in a terminal; from the application menu
+# (configs/applications/ptrace-scope.desktop) kdialog or, if missing, the text menu in a new terminal.
+# Only the sysctl command runs as root, through run0 (polkit): KDE's dialog also shows the YubiKey
+# prompt (§8.1). Value 3 is left out on purpose: it cannot be undone until reboot.
+set -euo pipefail
+
+FILE=/proc/sys/kernel/yama/ptrace_scope
+TITLE="ptrace_scope (until reboot)"
+# Shortened from the kernel docs: https://docs.kernel.org/admin-guide/LSM/Yama.html
+LABELS=(
+  "0 - classic: attach to any process under same uid"
+  "1 - restricted: attach only to descendants or declared inferiors"
+  "2 - admin-only: ptrace requires CAP_SYS_PTRACE"
+)
+
+if [ -t 0 ] && [ -t 1 ]; then ui="tty"
+elif [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ] && command -v kdialog >/dev/null; then ui=kdialog
+else ui=none; fi
+
+say() {
+  if [ "$ui" = kdialog ]; then kdialog --title ptrace_scope --passivepopup "$1" 5; else echo "$1"; fi
+}
+die() {
+  if [ "$ui" = kdialog ]; then kdialog --title ptrace_scope --error "$1"; else echo "ptrace-scope: $1" >&2; fi
+  exit 1
+}
+
+if [ "$#" -gt 1 ] || [[ ! "${1:-0}" =~ ^[012]$ ]]; then
+  echo "Usage: ptrace-scope [0|1|2]" >&2
+  exit 2
+fi
+
+# From the application menu without kdialog: start again in a terminal, kept open until Enter.
+if [ "$ui" = none ] && [ "$#" -eq 0 ]; then
+  [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ] || die "needs a terminal, a graphical session or a value: 0, 1, 2"
+  # shellcheck disable=SC2016  # $1 is expanded by the bash inside the terminal
+  for term in konsole xterm; do
+    command -v "$term" >/dev/null && exec "$term" -e bash -c '"$1"; read -r -p "Press Enter to close "' _ "$0"
+  done
+  die "no terminal found (konsole, xterm)"
+fi
+
+[ -r "$FILE" ] || die "Yama is not enabled in this kernel ($FILE is missing)"
+now="$(<"$FILE")"
+[ "$now" != 3 ] || die "ptrace_scope is 3: the kernel does not allow changing it until reboot"
+
+new="${1:-}"
+if [ -z "$new" ]; then
+  if [ "$ui" = kdialog ]; then
+    items=()   # the current value is preselected
+    for i in 0 1 2; do
+      items+=("$i" "${LABELS[i]}" "$([ "$i" = "$now" ] && echo on || echo off)")
+    done
+    new="$(kdialog --title "$TITLE" --geometry 480x180+200+200 --radiolist "" "${items[@]}")" || exit 0
+  else
+    echo "$TITLE, current value: $now"
+    printf '  %s\n' "${LABELS[@]}"
+    read -r -p "New value [0/1/2, Enter to cancel]: " new || true
+  fi
+  [ -n "$new" ] || exit 0
+  [[ "$new" =~ ^[012]$ ]] || die "invalid value: $new"
+fi
+
+if [ "$new" = "$now" ]; then say "ptrace_scope is already $now"; exit 0; fi
+
+cmd=(/usr/sbin/sysctl -q -w "kernel.yama.ptrace_scope=$new")
+if [ "$EUID" -eq 0 ]; then "${cmd[@]}" || true
+else run0 --unit="ptrace-scope-$new-$$" --description="ptrace_scope from $now to $new" --background= -- "${cmd[@]}" || true; fi
+
+# What counts is the value read back from the kernel, not the exit status.
+now="$(<"$FILE")"
+[ "$now" = "$new" ] || die "ptrace_scope not changed, still $now (authentication cancelled or failed)"
+say "ptrace_scope = $now until reboot"

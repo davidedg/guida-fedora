@@ -311,23 +311,24 @@ Prova senza rischi, con un terminale aperto su `sudo journalctl -kf`: Alt+SysRq+
 
 È una riduzione del rischio, non una barriera: un malware che gira come il tuo utente può ancora modificare i tuoi file o interrogare il portachiavi.
 
-Con `1` l'avvio di un programma dal debugger funziona come prima (F5 in VS Code). Si blocca l'aggancio a un processo **già in esecuzione**: `gdb -p`, `strace -p`, l'attach a un PID in VS Code per C/C++ e Python. Per un singolo caso basta lanciare il debugger con `sudo`, altrimenti si spegne la protezione, senza riavviare né il sistema né i programmi:
+Con `1` l'avvio di un programma dal debugger funziona come prima (F5 in VS Code). Si blocca l'aggancio a un processo **già in esecuzione**: `gdb -p`, `strace -p`, l'attach a un PID in VS Code per C/C++ e Python. Per un singolo caso basta lanciare il debugger con `sudo`, altrimenti si spegne la protezione, senza riavviare né il sistema né i programmi. Lo script installa per questo la voce di menu **Set ptrace_scope**, che apre una finestra con i tre valori (selezionato quello attuale). Da terminale è lo stesso comando ([configs/bin/ptrace-scope](configs/bin/ptrace-scope)):
 
 ```bash
-sudo sysctl kernel.yama.ptrace_scope=0   # spenta
-sudo sysctl kernel.yama.ptrace_scope=1   # riaccesa
+ptrace-scope      # mostra il valore attuale e chiede quello nuovo
+ptrace-scope 0    # spenta
+ptrace-scope 1    # riaccesa
 ```
 
-Il cambiamento dura fino al riavvio, poi la protezione torna attiva da sola. Per tenerla spenta anche dopo il riavvio si usa un file letto dopo quello dello script; per tornare indietro si cancella il file e la si riaccende con il comando qui sopra:
+L'autorizzazione passa da polkit, come per `run0-gui` (§8.1). Il cambiamento dura fino al riavvio (non fino al logout), poi la protezione torna attiva da sola. Per tenerla spenta anche dopo il riavvio si usa un file letto dopo quello dello script; per tornare indietro si cancella il file e la si riaccende con `ptrace-scope 1`:
 
 ```bash
 echo 'kernel.yama.ptrace_scope = 0' | sudo tee /etc/sysctl.d/91-ptrace.conf
 sudo sysctl -p /etc/sysctl.d/91-ptrace.conf
 ```
 
-Non usare valori più alti: `2` blocca anche F5 per C/C++ e l'eccezione con cui Wine e Proton autorizzano `wineserver`; `3` disattiva ptrace del tutto e non si può cambiare fino al riavvio.
+Come valore fisso non usare `2` o `3`: `2` blocca anche F5 per C/C++ e l'eccezione con cui Wine e Proton autorizzano `wineserver`; `3` disattiva ptrace del tutto e non si può cambiare fino al riavvio.
 
-Verificato il 29/12/2026 sulla VM di prova: gdb e il debugger Python di VS Code (da riga di comando), DrKonqi dopo un crash, passaggi a caldo e riavvii. Wine e Proton non sono stati provati.
+Verificato il 29/12/2026 sulla VM di prova: gdb e il debugger Python di VS Code (da riga di comando), DrKonqi dopo un crash, passaggi a caldo e riavvii. Con Wine 11.23 un programma Windows che legge, scrive e fa il debug di un altro funziona con `0` e con `1`; con `2` riceve «accesso negato» (errore 5). Proton funziona; i giochi con anti-cheat non sono stati provati.
 
 ---
 

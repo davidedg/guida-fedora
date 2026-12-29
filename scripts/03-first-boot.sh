@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Sezione 3: primo avvio. Download paralleli di DNF, limite delle istanze inotify, protezione
-# da ptrace, hostname statico e pulizia dei residui della sessione live. L'aggiornamento completo
+# da ptrace (con il comando ptrace-scope), hostname statico e pulizia dei residui della sessione live. L'aggiornamento completo
 # del sistema resta un comando manuale nel README, da lanciare subito dopo.
 # Variabili: NEW_HOSTNAME (hostname statico da impostare se manca, senza chiederlo).
 set -euo pipefail
@@ -36,6 +36,10 @@ kernel.yama.ptrace_scope = 1
 EOF
 /usr/lib/systemd/systemd-sysctl "$SYSCTL_DROPIN"   # applica subito, senza procps
 ok "fs.inotify.max_user_instances=256, kernel.yama.ptrace_scope=1"
+# Comando e voce di menu per cambiarlo a caldo, fino al riavvio (§3.2).
+install -Dm755 ../configs/bin/ptrace-scope /usr/local/bin/ptrace-scope
+install -Dm644 ../configs/applications/ptrace-scope.desktop /usr/local/share/applications/ptrace-scope.desktop
+ok "Comando ptrace-scope e voce di menu \"Set ptrace_scope\" installati"
 
 # plasma-setup chiede un hostname ma non lo salva (verificato su F45, novembre 2026):
 # /etc/hostname resta vuoto e il nome in uso è il default di systemd ("fedora") finché
