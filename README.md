@@ -129,11 +129,11 @@ In ogni sezione trovi prima i comandi; spiegazioni e casi particolari sono nei b
 
 <a id="s1"></a>
 
-## 1. Pianificazione Pre-Installazione
+## 1. Pianificazione Pre-Installazione&nbsp;[↑](#indice)
 
 <a id="s1-1"></a>
 
-### 1.1 Principio di sicurezza: il disco Windows non si tocca
+### 1.1 Principio di sicurezza: il disco Windows non si tocca&nbsp;[↑](#indice)
 
 Se è fisicamente pratico, **scollega il Samsung 990 Pro** (disco Windows) finché Fedora non è installato e GRUB non è stato scritto. Elimina *ogni* rischio di scegliere il disco sbagliato nell'installer o di sovrascrivere l'ESP di Windows.
 
@@ -177,7 +177,7 @@ Poi Impostazioni → Data e ora → *Imposta automaticamente l'ora*.
 
 <a id="s1-2"></a>
 
-### 1.2 Schema partizioni
+### 1.2 Schema partizioni&nbsp;[↑](#indice)
 
 Due sole partizioni sul disco Fedora: niente `/boot` separata e **nessuna cifratura**. È una scelta consapevole: chi ha accesso fisico al disco ne legge il contenuto.
 
@@ -207,7 +207,7 @@ Due sole partizioni sul disco Fedora: niente `/boot` separata e **nessuna cifrat
 
 <a id="s1-3"></a>
 
-### 1.3 Layout subvolumi Btrfs
+### 1.3 Layout subvolumi Btrfs&nbsp;[↑](#indice)
 
 È il layout ufficiale SysGuides per Fedora 44, adattato a KDE (`plasmalogin` al posto di `gdm`), con in più i subvolumi della home ([§1.4](#s1-4)). Li crea quasi tutti l'installer, dal drop-in [`configs/anaconda/99-fedora-guide.conf`](configs/anaconda/99-fedora-guide.conf) ([§2](#s2)). Fanno eccezione quelli in `users/` ([§2.5](#s2-5)) e `swap` ([§2.4](#s2-4)), creati dopo il primo avvio.
 
@@ -248,7 +248,7 @@ Due sole partizioni sul disco Fedora: niente `/boot` separata e **nessuna cifrat
 
 <a id="s1-4"></a>
 
-### 1.4 Perché i giochi non vengono né snapshottati né backuppati
+### 1.4 Perché i giochi non vengono né snapshottati né backuppati&nbsp;[↑](#indice)
 
 Le librerie giochi sono voluminose, cambiano di continuo (patch, shader cache, DLC) e si reinstallano da Steam/Epic/GOG: negli snapshot e nei backup occuperebbero solo spazio. Per questo ogni cartella dati dei giochi, come quelle della cache NVIDIA e degli AppImage, è un subvolume a sé, **uno per ogni percorso e per ogni utente, montato solo nel punto della home in cui l'app lo cerca**. Li crea `02d-home-subvolumes.sh` ([§2.5](#s2-5)).
 
@@ -321,7 +321,7 @@ Gli snapshot li saltano da soli, i backup per percorso no: vanno esclusi a mano 
 
 <a id="s2"></a>
 
-## 2. Installazione di Fedora 45 KDE Plasma
+## 2. Installazione di Fedora 45 KDE Plasma&nbsp;[↑](#indice)
 
 **Secure Boot resta attivo per tutta l'installazione**, e i subvolumi non si creano a mano. Nella sessione live si lanciano due script: `02a`, prima dell'installer, prepara il layout; `02b`, dopo, crea la chiave personale per Secure Boot.
 
@@ -343,7 +343,7 @@ Gli snapshot li saltano da soli, i backup per percorso no: vanno esclusi a mano 
 
 <a id="s2-1"></a>
 
-### 2.1 Preparazione
+### 2.1 Preparazione&nbsp;[↑](#indice)
 
 1. **Firmware UEFI** (Gigabyte X570): Secure Boot **attivo** in modalità **Standard** (chiavi di fabbrica: includono la CA Microsoft di terze parti che firma shim), CSM disattivato.
 2. Scarica la ISO **Fedora 45 KDE Plasma Desktop** e scrivila su una chiavetta con **[Fedora Media Writer](https://fedoraproject.org/workstation/download)**, disponibile anche per Windows. La chiavetta diventa in sola lettura: questo repository si scarica dopo, nella sessione live ([§2.2](#s2-2)), quindi serve una connessione a Internet.
@@ -357,7 +357,7 @@ Gli snapshot li saltano da soli, i backup per percorso no: vanno esclusi a mano 
 
 <a id="s2-2"></a>
 
-### 2.2 Installazione
+### 2.2 Installazione&nbsp;[↑](#indice)
 
 4. Avvia dal USB in modalità UEFI. Nel live collegati alla rete, apri Konsole, scarica il repo (`git` c'è già) e lancia il primo script. Se l'installer era già aperto, chiudilo prima: legge la configurazione solo all'avvio.
 
@@ -389,7 +389,7 @@ Gli snapshot li saltano da soli, i backup per percorso no: vanno esclusi a mano 
 
 <a id="s2-3"></a>
 
-### 2.3 Verifica post-installazione
+### 2.3 Verifica post-installazione&nbsp;[↑](#indice)
 
 La copia del repo usata nel live non è più a portata di mano: clonalo di nuovo nella home, con i submodule. Da qui in poi tutti gli script si lanciano da questa cartella.
 
@@ -410,7 +410,7 @@ mokutil --sb-state           # atteso: SecureBoot enabled
 ```
 
 <details>
-<summary><b>Problema:</b> in <code>fstab</code> manca <code>compress=zstd:1</code></summary>
+<summary><b>Problema:</b> se in <code>fstab</code> manca <code>compress=zstd:1</code></summary>
 
 > La compressione la applica l'installer (partizionamento automatico + `btrfs_compression` nel drop-in), quindi di norma non serve modificare `fstab` a mano. Se per qualche motivo mancasse:
 >
@@ -422,7 +422,7 @@ mokutil --sb-state           # atteso: SecureBoot enabled
 
 <a id="s2-4"></a>
 
-### 2.4 Swap su disco (opzionale)
+### 2.4 Swap su disco (opzionale)&nbsp;[↑](#indice)
 
 Fedora usa come swap solo **zram**, un dispositivo compresso che sta in RAM (8 GB). Con 64 GB di RAM basta quasi sempre. Uno swap su disco serve solo come valvola di sfogo quando zram si riempie (VM grandi, modelli LLM in RAM, compilazioni pesanti): senza, in quei casi `systemd-oomd` chiude i processi.
 
@@ -484,7 +484,7 @@ Se usi backup che lavorano per percorso, escludi `/var/swap` ([§15](#s15)).
 
 <a id="s2-5"></a>
 
-### 2.5 Subvolumi della home: dati giochi e AppImage
+### 2.5 Subvolumi della home: dati giochi e AppImage&nbsp;[↑](#indice)
 
 Crea i subvolumi per i dati dei giochi, la cache shader NVIDIA e gli AppImage ([§1.4](#s1-4)). Si lancia sul **sistema installato**, con le cartelle ancora vuote:
 
@@ -552,7 +552,7 @@ Script: [`scripts/02a-live-prepare-installer.sh`](scripts/02a-live-prepare-insta
 
 <a id="s3"></a>
 
-## 3. Primo Avvio: DNF, Hostname e Aggiornamento
+## 3. Primo Avvio: DNF, Hostname e Aggiornamento&nbsp;[↑](#indice)
 
 Prepara DNF, hostname e alcune impostazioni del kernel, poi aggiorna tutto il sistema e riavvia:
 
@@ -618,7 +618,7 @@ Script: [`scripts/03-first-boot.sh`](scripts/03-first-boot.sh)
 
 <a id="s3-1"></a>
 
-### 3.1 SysRq (opzionale)
+### 3.1 SysRq (opzionale)&nbsp;[↑](#indice)
 
 I tasti **Alt+SysRq** (SysRq = Stamp) più una lettera mandano comandi direttamente al kernel e funzionano anche quando il desktop è bloccato, per esempio da un gioco o dal driver grafico. Fedora abilita solo il sync (`kernel.sysrq = 16`); il valore `244` abilita la sequenza completa per un riavvio pulito:
 
@@ -661,7 +661,7 @@ Con il sistema bloccato:
 
 <a id="s3-2"></a>
 
-### 3.2 Protezione da ptrace: spegnerla e riaccenderla
+### 3.2 Protezione da ptrace: spegnerla e riaccenderla&nbsp;[↑](#indice)
 
 Con la protezione attiva ([§3](#s3)) un debugger non può agganciarsi a un processo **già in esecuzione**: `gdb -p`, `strace -p`, l'attach a un PID in VS Code per C/C++ e Python. L'avvio di un programma dal debugger funziona come prima (F5 in VS Code).
 
@@ -728,7 +728,7 @@ Il cambiamento dura fino al riavvio (non fino al logout), poi la protezione torn
 
 <a id="s4"></a>
 
-## 4. Impostazioni Internazionali
+## 4. Impostazioni Internazionali&nbsp;[↑](#indice)
 
 Lingua del sistema (inglese) e tastiera (italiana) si scelgono nell'installer e restano quelle. Lo script imposta i **formati regionali**: valuta in euro, virgola decimale, carta A4, unità metriche, date giorno/mese/anno con orario a 24 ore.
 
@@ -802,7 +802,7 @@ Script: [`scripts/04-locale.sh`](scripts/04-locale.sh)
 
 <a id="s5"></a>
 
-## 5. Software di Base
+## 5. Software di Base&nbsp;[↑](#indice)
 
 I programmi che servono subito, prima del resto della guida. Sono tutti pacchetti nativi dei repo Fedora, tranne il browser.
 
@@ -831,13 +831,13 @@ Script: [`scripts/05-base-software.sh`](scripts/05-base-software.sh)
 
 <a id="s5-1"></a>
 
-### 5.1 Brave Origin: portachiavi e profilo
+### 5.1 Brave Origin: portachiavi e profilo&nbsp;[↑](#indice)
 
 Due passi opzionali, nell'ordine: dove Brave tiene la sua chiave di cifratura ([§5.1.1](#s5-1-1)) e il trasferimento del profilo da Windows ([§5.1.2](#s5-1-2)).
 
 <a id="s5-1-1"></a>
 
-#### 5.1.1 KeePassXC come portachiavi di Brave Origin
+#### 5.1.1 KeePassXC come portachiavi di Brave Origin&nbsp;[↑](#indice)
 
 Opzionale. Brave cifra cookie e password con una chiave che tiene nel portachiavi della sessione, su KDE KWallet. KWallet, una volta aperto, dà i segreti a qualunque programma del tuo utente, senza dirtelo. KeePassXC può fare lo stesso lavoro con lo standard Secret Service, ma mostra **quale programma** chiede **quale segreto** e lascia decidere a te. KWallet resta in uso per il Wi-Fi e le app KDE.
 
@@ -887,7 +887,7 @@ Script: [`scripts/05-base-software--keepassxc-secrets.sh`](scripts/05-base-softw
 
 <a id="s5-1-2"></a>
 
-#### 5.1.2 Migrazione del profilo Brave da Windows
+#### 5.1.2 Migrazione del profilo Brave da Windows&nbsp;[↑](#indice)
 
 Opzionale, solo se vieni da Brave su Windows e vuoi ritrovare lo stesso browser: porta su
 Brave Origin l'intero profilo — segnalibri, cronologia, estensioni, impostazioni, Local
@@ -995,7 +995,7 @@ Script: [`scripts/05-base-software--brave-migrate.py`](scripts/05-base-software-
 
 <a id="s6"></a>
 
-## 6. Repository e Codec Multimediali (negativo17)
+## 6. Repository e Codec Multimediali (negativo17)&nbsp;[↑](#indice)
 
 Aggiunge **`fedora-multimedia` di [negativo17](https://negativo17.org/multimedia/)**, l'unico repository esterno per codec, driver NVIDIA ([§10](#s10)) e Steam ([§50](#s50)).
 
@@ -1104,7 +1104,7 @@ Script: [`scripts/06-repos-codecs.sh`](scripts/06-repos-codecs.sh)
 
 <a id="s7"></a>
 
-## 7. Secure Boot: Chiave Personale (MOK o db)
+## 7. Secure Boot: Chiave Personale (MOK o db)&nbsp;[↑](#indice)
 
 Secure Boot resta **attivo**. La catena di fiducia è: firmware (chiavi Microsoft) → shim (firmato Microsoft) → GRUB e kernel Fedora (firmati Fedora) → moduli kernel. Due componenti di questo setup non sono firmati da Fedora e vengono firmati con una **chiave personale**:
 
@@ -1142,7 +1142,7 @@ La password serve una sola volta, in MokManager, che legge la tastiera con il la
 
 <a id="s7-1"></a>
 
-### 7.1 Dopo un aggiornamento del BIOS
+### 7.1 Dopo un aggiornamento del BIOS&nbsp;[↑](#indice)
 
 Un aggiornamento del BIOS può riportare il firmware alle impostazioni di fabbrica e cancellare la chiave personale, sia la MOK sia quella aggiunta al `db`. Dipende dalla scheda madre: conviene controllare ogni volta. Senza chiave il kernel Fedora parte, quello CachyOS (il predefinito, [§11](#s11)) no:
 
@@ -1163,7 +1163,7 @@ In alternativa si può spegnere Secure Boot nel BIOS il tempo di riparare: senza
 
 <a id="s7-2"></a>
 
-### 7.2 Aggiornamenti firmware (fwupd)
+### 7.2 Aggiornamenti firmware (fwupd)&nbsp;[↑](#indice)
 
 fwupd, già installato e usato anche da Discover, aggiorna il firmware dei dispositivi pubblicati su LVFS:
 
@@ -1186,7 +1186,7 @@ Se mancano, arrivano con `fwupdmgr update` (se il produttore le ha pubblicate su
 
 <a id="s7-3"></a>
 
-### 7.3 Spostare la chiave nel db del firmware
+### 7.3 Spostare la chiave nel db del firmware&nbsp;[↑](#indice)
 
 Serve **solo per i giochi con EAC v2** ([§51](#s51)). Epic [lo indica esplicitamente](https://onlineservices.epicgames.com/news/introducing-easy-anti-cheat-linux-v2): le chiavi personali vanno nel `db` del firmware, non tra le MOK, perché EAC pretende che tutte le MOK registrate siano note.
 
@@ -1252,11 +1252,11 @@ Devono restare solo la CA di Fedora (`CN=fedoraca`), che shim aggiunge da solo, 
 
 <a id="s8"></a>
 
-## 8. Sicurezza: YubiKey, Firewall
+## 8. Sicurezza: YubiKey, Firewall&nbsp;[↑](#indice)
 
 <a id="s8-1"></a>
 
-### 8.1 YubiKey — autenticazione U2F
+### 8.1 YubiKey — autenticazione U2F&nbsp;[↑](#indice)
 
 Da utente normale (il file delle chiavi va nella tua home). Controlla prima le feature authselect già attive con `authselect current` e riportale nel comando `select`, che le sostituisce tutte:
 
@@ -1283,7 +1283,7 @@ Nella voce di menu (tasto destro sul menu → Modifica applicazioni, duplicando 
 
 <a id="s8-2"></a>
 
-### 8.2 Firewall — Safing Portmaster
+### 8.2 Firewall — Safing Portmaster&nbsp;[↑](#indice)
 
 Safing pubblica l'RPM di Portmaster v2 solo con il numero di versione nel nome, e non offre un repository dnf. Lo script legge l'ultima versione stabile dall'indice delle release (`stable.v3.json`), installa l'RPM con le dipendenze che non dichiara (vedi sotto) e disabilita firewalld:
 
@@ -1317,7 +1317,7 @@ Script: [`scripts/08-security--portmaster.sh`](scripts/08-security--portmaster.s
 
 <a id="s9"></a>
 
-## 9. Snapshot: Snapper + grub-btrfs + Btrfs Assistant
+## 9. Snapshot: Snapper + grub-btrfs + Btrfs Assistant&nbsp;[↑](#indice)
 
 ```bash
 sudo bash scripts/09-btrfs-snapper.sh
@@ -1353,7 +1353,7 @@ Script: [`scripts/09-btrfs-snapper.sh`](scripts/09-btrfs-snapper.sh)
 
 <a id="s10"></a>
 
-## 10. Driver GPU NVIDIA (RTX 5080)
+## 10. Driver GPU NVIDIA (RTX 5080)&nbsp;[↑](#indice)
 
 La RTX 5080 (Blackwell) funziona solo con il modulo kernel **open**. Il driver arriva da negativo17 ([§6](#s6)) come normali pacchetti RPM e si aggiorna con `dnf`, con gli snapshot Snapper prima e dopo ([§9](#s9)). **Mai** il `.run` di NVIDIA né `akmod-nvidia` (escluso dal repo, [§6](#s6)).
 
@@ -1391,7 +1391,7 @@ Script: [`scripts/10-nvidia-driver.sh`](scripts/10-nvidia-driver.sh)
 
 <a id="s11"></a>
 
-## 11. Kernel Gaming: CachyOS
+## 11. Kernel Gaming: CachyOS&nbsp;[↑](#indice)
 
 Il kernel CachyOS arriva da un COPR e affianca quello Fedora, che resta come riserva. Ci sono **due COPR**, e la scelta dipende solo da dove è registrata la chiave personale ([§7](#s7)):
 
@@ -1407,7 +1407,7 @@ Prerequisiti di entrambe: chiave personale registrata ([§7](#s7)) e driver NVID
 
 <a id="s11-a"></a>
 
-### 11.A Chiave registrata come MOK: COPR ufficiale
+### 11.A Chiave registrata come MOK: COPR ufficiale&nbsp;[↑](#indice)
 
 ```bash
 sudo bash scripts/11-cachyos-kernel.sh && sudo reboot
@@ -1417,7 +1417,7 @@ Usa il COPR [`bieszczaders/kernel-cachyos`](https://copr.fedorainfracloud.org/co
 
 <a id="s11-b"></a>
 
-### 11.B Chiave nel db: COPR con la patch
+### 11.B Chiave nel db: COPR con la patch&nbsp;[↑](#indice)
 
 ```bash
 sudo CACHY_PLATFORM=1 bash scripts/11-cachyos-kernel.sh && sudo reboot
@@ -1437,7 +1437,7 @@ sudo CACHY_PLATFORM=1 bash scripts/11-cachyos-kernel.sh && sudo reboot
 
 <a id="s11-1"></a>
 
-### 11.1 Cosa fa lo script
+### 11.1 Cosa fa lo script&nbsp;[↑](#indice)
 
 Dopo il riavvio:
 
@@ -1462,7 +1462,7 @@ Ogni verifica stampa `[ OK ]` o `[WARN]`; la checklist di [§99](#s99) le ripete
 
 <a id="s11-2"></a>
 
-### 11.2 Firma del kernel
+### 11.2 Firma del kernel&nbsp;[↑](#indice)
 
 Il kernel CachyOS dei COPR **non è firmato**: con Secure Boot attivo shim lo rifiuta (`bad shim signature`). Lo script lo firma con la stessa chiave dei moduli NVIDIA ([§7](#s7)) e installa un hook, [`configs/kernel/00-sign-kernel.sh`](configs/kernel/00-sign-kernel.sh), che firma anche ogni aggiornamento:
 
@@ -1473,13 +1473,13 @@ Il kernel CachyOS dei COPR **non è firmato**: con Secure Boot attivo shim lo ri
 
 <a id="s11-3"></a>
 
-### 11.3 Modulo NVIDIA
+### 11.3 Modulo NVIDIA&nbsp;[↑](#indice)
 
 DKMS lo compila e lo firma per ogni kernel CachyOS, prendendo gli header da `kernel-cachyos-devel-matched`. Il plugin DKMS può girare prima che gli header siano installati nella stessa transazione, quindi lo script verifica il modulo per ogni kernel CachyOS e lo compila se manca. Il COPR compila con GCC e senza LTO (`CONFIG_CC_IS_GCC=y`, `CONFIG_LTO_NONE=y`), lo stesso compilatore che usa DKMS: lo script avvisa se un giorno passasse a clang (`grep CC_IS_CLANG /usr/src/kernels/*cachyos*/.config`).
 
 <a id="s11-4"></a>
 
-### 11.4 Kernel predefinito e di riserva
+### 11.4 Kernel predefinito e di riserva&nbsp;[↑](#indice)
 
 Fedora rende predefinito il kernel aggiornato più di recente da dnf: con due famiglie di kernel installate, dopo un aggiornamento del kernel stock partirebbe quello. Lo script applica la soluzione indicata nel [README del COPR](https://github.com/CachyOS/copr-linux-cachyos#default-kernel): un'azione DNF5 (`/etc/dnf/libdnf5-plugins/actions.d/cachy-default.actions`) che, dopo ogni transazione su pacchetti `kernel*`, rende predefinito l'ultimo kernel CachyOS. Con [§11.B](#s11-b) conta solo l'ultimo kernel con la patch. Lo imposta anche subito, quindi non serve un primo avvio di prova. Verifica: `sudo grubby --default-kernel`.
 
@@ -1487,7 +1487,7 @@ Fedora rende predefinito il kernel aggiornato più di recente da dnf: con due fa
 
 <a id="s11-5"></a>
 
-### 11.5 Lockdown
+### 11.5 Lockdown&nbsp;[↑](#indice)
 
 Il lockdown impedisce anche a root di modificare il kernel in esecuzione: niente `/dev/mem`, scritture nei registri MSR della CPU, `kexec` di kernel non firmati, ibernazione. Il kernel Fedora entra da solo nel livello `integrity` quando Secure Boot è attivo, grazie a una patch di Fedora (`CONFIG_LOCK_DOWN_IN_EFI_SECURE_BOOT`). Il kernel CachyOS non ha quella patch e partirebbe in `none`: impone comunque le firme dei moduli (`cat /sys/module/module/parameters/sig_enforce` → `Y`, per `CONFIG_IMA_ARCH_POLICY`), ma lascia aperto il resto. Lo script lo allinea con il parametro `lockdown=integrity`, applicato con `grubby --update-kernel=ALL`: vale per le voci esistenti e per i kernel futuri (`/etc/kernel/cmdline`), e sul kernel Fedora non cambia nulla. Il modulo NVIDIA firmato con la chiave personale si carica anche in lockdown.
 
@@ -1500,7 +1500,7 @@ Per toglierlo: `sudo grubby --update-kernel=ALL --remove-args="lockdown=integrit
 
 <a id="s11-6"></a>
 
-### 11.6 zswap
+### 11.6 zswap&nbsp;[↑](#indice)
 
 Lo swap di Fedora è zram: un dispositivo di swap compresso che sta in RAM (`swapon --show` → `/dev/zram0`). zswap è un'altra cosa: una cache compressa che si mette davanti a qualunque swap, zram compreso. Il kernel Fedora lo tiene spento, il CachyOS lo accende di default (`CONFIG_ZSWAP_DEFAULT_ON=y`): le pagine verrebbero compresse prima da zswap e poi di nuovo da zram. Lo script lo spegne con `zswap.enabled=0`, nella stessa chiamata a `grubby`, così i due kernel si comportano allo stesso modo. Con 64 GB di RAM lo swap resta quasi sempre vuoto: è una questione di coerenza più che di prestazioni.
 
@@ -1510,23 +1510,23 @@ Script: [`scripts/11-cachyos-kernel.sh`](scripts/11-cachyos-kernel.sh)
 
 <a id="s12"></a>
 
-## 12. Monitor: Profilo Colore ICC, HDR, VRR
+## 12. Monitor: Profilo Colore ICC, HDR, VRR&nbsp;[↑](#indice)
 
 <a id="s12-1"></a>
 
-### 12.1 Profilo ICC e gaming fullscreen
+### 12.1 Profilo ICC e gaming fullscreen&nbsp;[↑](#indice)
 
 Il tuo profilo ICC esistente funziona normalmente per il desktop (System Settings → Display → Color Profile). Per i **giochi fullscreen**, storicamente KWin disattivava il "direct scanout" (bypass del compositor per la minima latenza) quando un profilo ICC era attivo — un compromesso prestazionale reale. Da Plasma 6.7/6.8 in poi KWin può delegare la trasformazione colore alla LUT hardware della GPU su driver/hardware compatibili, riducendo molto il problema. **Verifica la versione di Plasma installata** (`plasmashell --version`) e aggiorna a 6.7+ se disponibile per il miglior compromesso ICC + HDR + prestazioni simultanee.
 
 <a id="s12-2"></a>
 
-### 12.2 HDR
+### 12.2 HDR&nbsp;[↑](#indice)
 
 Attivabile in System Settings → Display & Monitor (toggle nativo dalla 6.2 in poi). Richiede driver NVIDIA con supporto explicit-sync (le versioni correnti serie Blackwell lo hanno). Per l'HDR nei giochi (GE-Proton con il driver Wayland) vedi [§50.6](#s50-6).
 
 <a id="s12-3"></a>
 
-### 12.3 VRR / FreeSync 240Hz
+### 12.3 VRR / FreeSync 240Hz&nbsp;[↑](#indice)
 
 System Settings → Display & Monitor → Display Configuration → **Adaptive Sync: Automatic** (applica VRR solo alle finestre fullscreen opache — l'impostazione consigliata per gaming; il default di Plasma è "Never"). Con setup multi-monitor sono segnalati occasionali flicker: se noti instabilità, prova a limitare VRR al solo monitor principale.
 
@@ -1534,7 +1534,7 @@ System Settings → Display & Monitor → Display Configuration → **Adaptive S
 
 <a id="s13"></a>
 
-## 13. Periferiche
+## 13. Periferiche&nbsp;[↑](#indice)
 
 Uno script per periferica, `13-devices--<nome>.sh`: sono indipendenti, si lanciano in qualsiasi ordine e solo per le periferiche che servono. Tutti insieme:
 
@@ -1554,7 +1554,7 @@ for s in scripts/13-devices--*.sh; do sudo bash "$s"; done
 
 <a id="s13-1"></a>
 
-### 13.1 Tastiera Corsair K95 RGB Platinum — ckb-next-ddg
+### 13.1 Tastiera Corsair K95 RGB Platinum — ckb-next-ddg&nbsp;[↑](#indice)
 
 ```bash
 sudo bash scripts/13-devices--ckbnextddg.sh
@@ -1568,7 +1568,7 @@ sudo bash scripts/13-devices--ckbnextddg.sh
 
 <a id="s13-2"></a>
 
-### 13.2 Corsair: AIO, pompa, ventole, LED — OpenLinkHub
+### 13.2 Corsair: AIO, pompa, ventole, LED — OpenLinkHub&nbsp;[↑](#indice)
 
 ```bash
 sudo bash scripts/13-devices--openlinkhub.sh
@@ -1588,7 +1588,7 @@ A fine installazione lo script lo ricorda ed elenca i dispositivi Corsair colleg
 
 <a id="s13-3"></a>
 
-### 13.3 Mouse MX Master 3S e webcam C920 — OpenLogi
+### 13.3 Mouse MX Master 3S e webcam C920 — OpenLogi&nbsp;[↑](#indice)
 
 ```bash
 sudo bash scripts/13-devices--openlogi.sh
@@ -1600,7 +1600,7 @@ Non c'è un repo: **per aggiornare si rilancia lo script**. Il progetto è in sv
 
 <a id="s13-4"></a>
 
-### 13.4 Cuffie Arctis Nova Pro Wireless — Arctis Sound Manager
+### 13.4 Cuffie Arctis Nova Pro Wireless — Arctis Sound Manager&nbsp;[↑](#indice)
 
 ```bash
 sudo bash scripts/13-devices--arctissoundmanager.sh
@@ -1613,13 +1613,13 @@ Durante l'installazione il pacchetto aggiunge da sé un secondo COPR, `lkiesow/n
 
 <a id="s13-5"></a>
 
-### 13.5 Controller Xbox (cablato)
+### 13.5 Controller Xbox (cablato)&nbsp;[↑](#indice)
 
 Nessuno script: non c'è nulla da installare. Il driver `xpad` sta in `kernel-modules-extra`, che Fedora 45 KDE installa di default e aggiorna insieme a ogni kernel. Nel kernel CachyOS ([§11](#s11)) è in `kernel-cachyos-modules`. Il controller funziona collegandolo, e Steam Input lo gestisce nativamente. Verifica: `modinfo -F filename xpad`.
 
 <a id="s13-6"></a>
 
-### 13.6 Stampante/Scanner HP OfficeJet 6500A
+### 13.6 Stampante/Scanner HP OfficeJet 6500A&nbsp;[↑](#indice)
 
 ```bash
 sudo bash scripts/13-devices--hplip.sh
@@ -1632,7 +1632,7 @@ hp-setup -i   # da utente normale, interattivo: rileva il dispositivo, configura
 
 <a id="s13-7"></a>
 
-### 13.7 UPS CyberPower (NUT)
+### 13.7 UPS CyberPower (NUT)&nbsp;[↑](#indice)
 
 Consigliato **NUT** invece del tool proprietario CyberPower (`PowerPanel Personal`): supporta i CyberPower con il driver `usbhid-ups`, si integra con systemd ed è pacchettizzato da Fedora. Non installare entrambi insieme.
 
@@ -1674,7 +1674,7 @@ Script: [`scripts/13-devices--*.sh`](scripts/) (uno per periferica, vedi tabella
 
 <a id="s14"></a>
 
-## 14. Virtualizzazione
+## 14. Virtualizzazione&nbsp;[↑](#indice)
 
 Sostituto di VMware Workstation più vicino in termini di funzionalità: **virt-manager + QEMU/KVM** (nativo, integrazione SELinux via `svirt`, snapshot qcow2, cartelle condivise via virtiofs, accelerazione 3D via VirtIO-GPU, passthrough GPU opzionale).
 
@@ -1694,7 +1694,7 @@ Script: [`scripts/14-virtualization.sh`](scripts/14-virtualization.sh)
 
 <a id="s15"></a>
 
-## 15. Backup
+## 15. Backup&nbsp;[↑](#indice)
 
 Uno script per strumento, `15-backup--<nome>.sh`: sono indipendenti, si lanciano in qualsiasi ordine e solo per gli strumenti che servono. Tutti insieme:
 
@@ -1714,7 +1714,7 @@ for s in scripts/15-backup--*.sh; do sudo bash "$s"; done
 
 <a id="s15-1"></a>
 
-### 15.1 Veeam Agent for Linux (nosnap)
+### 15.1 Veeam Agent for Linux (nosnap)&nbsp;[↑](#indice)
 
 ```bash
 sudo bash scripts/15-backup--veeam.sh
@@ -1724,7 +1724,7 @@ Veeam non ha un repo Fedora: lo script usa il repo ufficiale per RHEL 10 (`agent
 
 <a id="s15-2"></a>
 
-### 15.2 restic e Backrest
+### 15.2 restic e Backrest&nbsp;[↑](#indice)
 
 ```bash
 sudo bash scripts/15-backup--restic.sh
@@ -1734,7 +1734,7 @@ restic arriva dai repo Fedora. Backrest, l'interfaccia web di restic, per ora va
 
 <a id="s15-3"></a>
 
-### 15.3 Sync cloud
+### 15.3 Sync cloud&nbsp;[↑](#indice)
 
 Nessuno script: per questi client non c'è un repo da installare in modo verificato.
 
@@ -1749,7 +1749,7 @@ Script: [`scripts/15-backup--*.sh`](scripts/) (uno per strumento, vedi tabella)
 
 <a id="s16"></a>
 
-## 16. Applicativi di Produttività
+## 16. Applicativi di Produttività&nbsp;[↑](#indice)
 
 Uno script per programma, `16-apps--<nome>.sh`: sono indipendenti e si lanciano solo per i programmi che servono. I prerequisiti ([§16.0](#s16-0): Flathub e font) vanno per primi: i loro script hanno il prefisso `0-N` nel nome proprio per finire in testa all'ordine alfabetico. Tutti insieme:
 
@@ -1775,11 +1775,11 @@ Yakuake, Kate e KeePassXC sono nel software di base ([§5](#s5)).
 
 <a id="s16-0"></a>
 
-### 16.0 Prerequisiti
+### 16.0 Prerequisiti&nbsp;[↑](#indice)
 
 <a id="s16-0-1"></a>
 
-#### 16.0.1 Flathub
+#### 16.0.1 Flathub&nbsp;[↑](#indice)
 
 ```bash
 sudo bash scripts/16-apps--0-1-flathub.sh
@@ -1791,7 +1791,7 @@ Gli script che installano Flatpak ([§16.1](#s16-1), [§16.3](#s16-3), [§16.5](
 
 <a id="s16-0-2"></a>
 
-#### 16.0.2 Font
+#### 16.0.2 Font&nbsp;[↑](#indice)
 
 ```bash
 sudo bash scripts/16-apps--0-2-fonts.sh
@@ -1811,7 +1811,7 @@ Calibri e Cambria (font "ClearType" di Office) non fanno parte dei core fonts. L
 
 <a id="s16-1"></a>
 
-### 16.1 OnlyOffice
+### 16.1 OnlyOffice&nbsp;[↑](#indice)
 
 ```bash
 sudo bash scripts/16-apps--onlyoffice.sh
@@ -1821,7 +1821,7 @@ OnlyOffice Desktop Editors, Flatpak da Flathub (`org.onlyoffice.desktopeditors`)
 
 <a id="s16-2"></a>
 
-### 16.2 Visual Studio Code
+### 16.2 Visual Studio Code&nbsp;[↑](#indice)
 
 ```bash
 sudo bash scripts/16-apps--vscode.sh
@@ -1831,7 +1831,7 @@ Pacchetto `code` dal repo ufficiale Microsoft, nativo e non Flatpak: la sandbox 
 
 <a id="s16-3"></a>
 
-### 16.3 Ferdium
+### 16.3 Ferdium&nbsp;[↑](#indice)
 
 ```bash
 sudo bash scripts/16-apps--ferdium.sh
@@ -1841,13 +1841,13 @@ Flatpak da Flathub (`org.ferdium.Ferdium`): raccoglie Discord, WhatsApp, Telegra
 
 <a id="s16-4"></a>
 
-### 16.4 TeamSpeak
+### 16.4 TeamSpeak&nbsp;[↑](#indice)
 
 Nessuno script: il client non ha un repository. Si scarica l'archivio da [teamspeak.com/en/downloads](https://teamspeak.com/en/downloads/) e si estrae in una cartella della home: non richiede installazione via package manager.
 
 <a id="s16-5"></a>
 
-### 16.5 Code Caged
+### 16.5 Code Caged&nbsp;[↑](#indice)
 
 ```bash
 sudo bash scripts/16-apps--codecaged.sh
@@ -1868,7 +1868,7 @@ Cose da sapere:
 
 <a id="s16-6"></a>
 
-### 16.6 Discord
+### 16.6 Discord&nbsp;[↑](#indice)
 
 ```bash
 sudo bash scripts/16-apps--discord.sh
@@ -1888,7 +1888,7 @@ systemctl --user enable --now systemd-tmpfiles-setup.service
 
 <a id="s16-7"></a>
 
-### 16.7 Flatseal
+### 16.7 Flatseal&nbsp;[↑](#indice)
 
 ```bash
 sudo bash scripts/16-apps--flatseal.sh
@@ -1898,7 +1898,7 @@ Flatpak da Flathub (`com.github.tchx84.Flatseal`): mostra e modifica i permessi 
 
 <a id="s16-8"></a>
 
-### 16.8 Warehouse
+### 16.8 Warehouse&nbsp;[↑](#indice)
 
 ```bash
 sudo bash scripts/16-apps--warehouse.sh
@@ -1908,7 +1908,7 @@ Flatpak da Flathub (`io.github.flattool.Warehouse`): gestisce le app Flatpak ins
 
 <a id="s16-9"></a>
 
-### 16.9 Gear Lever
+### 16.9 Gear Lever&nbsp;[↑](#indice)
 
 ```bash
 sudo bash scripts/16-apps--gearlever.sh
@@ -1928,7 +1928,7 @@ Script: [`scripts/16-apps--*.sh`](scripts/) (uno per programma, vedi tabella)
 
 <a id="s17"></a>
 
-## 17. KDE: Servizi di Sessione
+## 17. KDE: Servizi di Sessione&nbsp;[↑](#indice)
 
 Il gruppo `kde-desktop` di Fedora installa e avvia al login alcuni servizi che qui non servono. Lo script ne spegne due (ogni voce si sceglie con una variabile) e tiene Filelight fuori dalle snapshot:
 
@@ -1956,7 +1956,7 @@ Script: [`scripts/17-kde-session.sh`](scripts/17-kde-session.sh)
 
 <a id="s50"></a>
 
-## 50. Gaming
+## 50. Gaming&nbsp;[↑](#indice)
 
 Uno script per programma (launcher e strumenti), `50-gaming--<nome>.sh`: sono indipendenti e si lanciano solo per quelli che servono. Steam ([§50.0.1](#s50-0-1)) va per primo, per questo il suo script ha il prefisso `0-1`: stabilisce la baseline Proton/32 bit e porta GameMode e MangoHud. Tutti insieme:
 
@@ -1982,11 +1982,11 @@ I Flatpak arrivano da Flathub: ogni script lo attiva da solo se serve ([§16.0.1
 
 <a id="s50-0"></a>
 
-### 50.0 Prerequisiti
+### 50.0 Prerequisiti&nbsp;[↑](#indice)
 
 <a id="s50-0-1"></a>
 
-#### 50.0.1 Steam
+#### 50.0.1 Steam&nbsp;[↑](#indice)
 
 ```bash
 sudo bash scripts/50-gaming--0-1-steam.sh
@@ -2005,7 +2005,7 @@ Se un gioco elabora gli shader a ogni avvio anche con il limite alzato, spegni i
 
 <a id="s50-1"></a>
 
-### 50.1 Lutris
+### 50.1 Lutris&nbsp;[↑](#indice)
 
 ```bash
 sudo bash scripts/50-gaming--lutris.sh
@@ -2015,7 +2015,7 @@ Pacchetto nativo dei repo Fedora.
 
 <a id="s50-2"></a>
 
-### 50.2 Heroic Games Launcher
+### 50.2 Heroic Games Launcher&nbsp;[↑](#indice)
 
 ```bash
 sudo bash scripts/50-gaming--heroic.sh
@@ -2025,7 +2025,7 @@ Epic, GOG e Amazon. Flatpak `com.heroicgameslauncher.hgl`; la libreria predefini
 
 <a id="s50-3"></a>
 
-### 50.3 Bottles
+### 50.3 Bottles&nbsp;[↑](#indice)
 
 ```bash
 sudo bash scripts/50-gaming--bottles.sh
@@ -2035,7 +2035,7 @@ Prefissi Wine isolati, uno per programma. Flatpak `com.usebottles.bottles`.
 
 <a id="s50-4"></a>
 
-### 50.4 Faugus Launcher
+### 50.4 Faugus Launcher&nbsp;[↑](#indice)
 
 ```bash
 sudo bash scripts/50-gaming--faugus.sh
@@ -2045,7 +2045,7 @@ Avvia giochi Windows con umu-launcher (Proton fuori da Steam). Flatpak `io.githu
 
 <a id="s50-5"></a>
 
-### 50.5 ProtonPlus
+### 50.5 ProtonPlus&nbsp;[↑](#indice)
 
 ```bash
 sudo bash scripts/50-gaming--protonplus.sh
@@ -2055,7 +2055,7 @@ Scarica e aggiorna versioni alternative di Proton, Wine, DXVK e VKD3D (es. Proto
 
 <a id="s50-6"></a>
 
-### 50.6 Giocare: opzioni di lancio, Proton, HDR
+### 50.6 Giocare: opzioni di lancio, Proton, HDR&nbsp;[↑](#indice)
 
 Niente script: sono impostazioni per gioco, in Steam → clic destro sul gioco → *Proprietà* → *Opzioni di avvio*. Le variabili vanno prima di `%command%`, i programmi che avvolgono il gioco subito prima.
 
@@ -2096,7 +2096,7 @@ Fonti: README di [Proton](https://github.com/ValveSoftware/Proton) e di [GE-Prot
 
 <a id="s50-7"></a>
 
-### 50.7 Ludusavi
+### 50.7 Ludusavi&nbsp;[↑](#indice)
 
 ```bash
 sudo bash scripts/50-gaming--ludusavi.sh
@@ -2112,7 +2112,7 @@ Il backup si lancia a mano dall'interfaccia, oppure da terminale con `flatpak ru
 
 <a id="s50-8"></a>
 
-### 50.8 Epic Games Launcher
+### 50.8 Epic Games Launcher&nbsp;[↑](#indice)
 
 ```bash
 sudo bash scripts/50-gaming--epic.sh
@@ -2134,7 +2134,7 @@ Script: [`scripts/50-gaming--*.sh`](scripts/) (uno per programma, vedi tabella; 
 
 <a id="s51"></a>
 
-## 51. Kernel Gaming OGC per EPIC EACv2
+## 51. Kernel Gaming OGC per EPIC EACv2&nbsp;[↑](#indice)
 
 Serve **solo per i giochi con Easy Anti-Cheat v2**, come Fortnite. EAC v2 accetta un avvio solo se conosce chi ha firmato kernel e moduli. Il kernel CachyOS ([§11](#s11)) e il modulo NVIDIA di DKMS ([§10](#s10)) sono firmati con la chiave personale, quindi non vanno bene.
 
@@ -2142,7 +2142,7 @@ La soluzione è un secondo kernel, da scegliere in GRUB quando si vuole giocare:
 
 <a id="s51-1"></a>
 
-### 51.1 Requisiti e chiavi
+### 51.1 Requisiti e chiavi&nbsp;[↑](#indice)
 
 | Requisito ([elenco di Epic](https://www.easy.ac/support/articles#linux-setup)) | Chi se ne occupa |
 |---|---|
@@ -2161,7 +2161,7 @@ La soluzione è un secondo kernel, da scegliere in GRUB quando si vuole giocare:
 
 <a id="s51-2"></a>
 
-### 51.2 Installazione
+### 51.2 Installazione&nbsp;[↑](#indice)
 
 1. **Sposta la chiave personale nel `db`** seguendo [§7.3](#s7-3), che comprende il passaggio al kernel CachyOS di [§11.B](#s11-b).
 2. **Installa il kernel OGC** e riavvia:
@@ -2178,7 +2178,7 @@ L'ordine dei primi due passi si può invertire: lo script avvisa se trova MOK ch
 
 <a id="s51-3"></a>
 
-### 51.3 Cosa imposta lo script
+### 51.3 Cosa imposta lo script&nbsp;[↑](#indice)
 
 **Provenienza.** Scarica l'immagine `ghcr.io/ublue-os/akmods-nvidia-open:ogc-45-…` (senza driver NVIDIA, `akmods:ogc-45-…`) e la accetta solo se la firma sigstore è valida per la chiave pubblica di Universal Blue, verificata da `skopeo`. Chiave e certificato *ublue kernel* vengono dal repo [ublue-os/akmods](https://github.com/ublue-os/akmods) e devono coincidere con gli SHA-256 fissati nello script. Prima di installare controlla che `vmlinuz` e `nvidia.ko` siano firmati con *ublue kernel*. Gli RPM non hanno una firma GPG propria: la garanzia è la firma dell'immagine.
 
@@ -2194,7 +2194,7 @@ L'ordine dei primi due passi si può invertire: lo script avvisa se trova MOK ch
 
 <a id="s51-4"></a>
 
-### 51.4 Avvio e aggiornamenti
+### 51.4 Avvio e aggiornamenti&nbsp;[↑](#indice)
 
 **Avviare OGC.** Sceglilo nel menu di GRUB, oppure solo per il prossimo avvio:
 
@@ -2218,7 +2218,7 @@ modinfo -F signer nvidia                     # ublue kernel
 
 <a id="s51-5"></a>
 
-### 51.5 Disinstallazione
+### 51.5 Disinstallazione&nbsp;[↑](#indice)
 
 Da un kernel non OGC:
 
@@ -2234,7 +2234,7 @@ Script: [`scripts/51-ogc-kernel.sh`](scripts/51-ogc-kernel.sh)
 
 <a id="s99"></a>
 
-## 99. Checklist di Verifica Finale
+## 99. Checklist di Verifica Finale&nbsp;[↑](#indice)
 
 ```bash
 sudo bash scripts/99-verify.sh
