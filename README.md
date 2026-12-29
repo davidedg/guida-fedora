@@ -767,49 +767,33 @@ Nella voce di menu (tasto destro sul menu → Modifica applicazioni, duplicando 
 
 ### 8.2 Firewall — Safing Portmaster
 
-Safing pubblica l'RPM di Portmaster v2 solo con il numero di versione nel nome, e non offre un repository dnf. L'ultima versione stabile si legge dall'indice delle release (`stable.v3.json`):
+Safing pubblica l'RPM di Portmaster v2 solo con il numero di versione nel nome, e non offre un repository dnf. Lo script legge l'ultima versione stabile dall'indice delle release (`stable.v3.json`), installa l'RPM con le dipendenze che non dichiara (vedi sotto) e disabilita firewalld:
 
 ```bash
-sudo dnf install -y jq iptables-nft     # iptables-nft: serve a Portmaster, che non lo dichiara (vedi sotto)
-portmaster_version="$(curl -fsSL --retry 3 https://updates.safing.io/stable.v3.json | jq -er .Version)"
-case "$portmaster_version" in
-  *[!0-9.]* | "") echo "Versione Portmaster inattesa: '$portmaster_version'" >&2 ;;
-  *)
-    echo "Portmaster ${portmaster_version}"
-    pm_dir="$(mktemp -d)"
-    curl -fL --retry 3 -o "$pm_dir/portmaster.rpm" \
-      "https://updates.safing.io/latest/linux_amd64/packages/Portmaster-${portmaster_version}-1.x86_64.rpm" &&
-      # OpenSSL 3 solo se l'interfaccia lo chiede ancora (vedi sotto)
-      (cd "$pm_dir" && rpm2cpio portmaster.rpm | cpio -idm --quiet ./usr/bin/portmaster) &&
-      { ! grep -qaF libssl.so.3 "$pm_dir/usr/bin/portmaster" || sudo dnf install -y openssl3-libs; } &&
-      sudo dnf install -y "$pm_dir/portmaster.rpm"
-    installed=$?
-    rm -rf "$pm_dir"
-    # firewalld si spegne solo se Portmaster è installato (che lo esclude comunque: Conflicts=firewalld.service)
-    [ "$installed" -eq 0 ] && sudo systemctl disable --now firewalld && sudo reboot
-    ;;
-esac
+sudo bash scripts/08-security--portmaster.sh
 ```
 
+**Poi riavvia il computer**: Portmaster parte solo al riavvio, che lo script non esegue ma ricorda alla fine. Fino ad allora resta attivo firewalld.
+
 - **Integrità**: il download è protetto solo da HTTPS. L'RPM non è firmato e né l'indice né l'URL ne pubblicano lo SHA-256: dnf5 avvisa `skipped OpenPGP checks`, ed è atteso.
-- Lo scriptlet del pacchetto abilita da solo `portmaster.service` e aggiunge l'avvio automatico dell'interfaccia (`/etc/xdg/autostart/portmaster.desktop`): serve solo il riavvio. Verifica dopo: `systemctl is-active portmaster`.
-- **Aggiornamento del pacchetto**: non c'è un repo, quindi `dnf upgrade` non lo aggiorna. Rilancia lo stesso blocco: dnf installa la versione nuova sopra la precedente.
+- Lo scriptlet del pacchetto abilita da solo `portmaster.service` e aggiunge l'avvio automatico dell'interfaccia (`/etc/xdg/autostart/portmaster.desktop`). Verifica dopo il riavvio: `systemctl is-active portmaster`.
+- **Aggiornamento del pacchetto**: non c'è un repo, quindi `dnf upgrade` non lo aggiorna. Rilancia lo script: dnf installa la versione nuova sopra la precedente. Lo scriptlet ferma il servizio e non lo riavvia: fino al riavvio del computer il traffico non è filtrato.
 
-Verificato su Fedora 45 il 14/11/2026 con la versione 2.2.8: le dipendenze (`libayatana-appindicator-gtk3`, WebKitGTK 4.1) arrivano tutte dai repo Fedora.
+Cose da sapere:
 
-Dall'esame del pacchetto 2.2.8 (unità systemd, scriptlet, binario):
-
-- **firewalld**: `portmaster.service` dichiara `Conflicts=firewalld.service`, quindi i due non possono girare insieme: avviandone uno, systemd ferma l'altro. Il blocco sopra disattiva firewalld in modo esplicito, così all'avvio non c'è ambiguità: il firewall diventa Portmaster. Le reti NAT di libvirt (§14) e i container Podman, senza firewalld, usano direttamente nftables: dopo l'installazione verifica che VM e container abbiano ancora rete.
-- **iptables**: `portmaster-core` intercetta il traffico con iptables e NFQUEUE, tramite la libreria go-iptables che **esegue il comando `iptables`**. L'RPM non lo dichiara come dipendenza e non è garantito che sia installato, per questo il blocco installa `iptables-nft` (l'iptables di Fedora, che usa nftables).
-- **OpenSSL 3**: l'interfaccia (`/usr/bin/portmaster` nell'RPM, che lo scriptlet sposta in `/usr/lib/portmaster/`) è collegata a `libssl.so.3`, ma l'RPM non lo dichiara. Fedora 45 è passata a OpenSSL 4 (`openssl-libs` contiene solo `libssl.so.4`) e la vecchia versione sta nel pacchetto di compatibilità `openssl3-libs`: senza, `portmaster` esce subito con `error while loading shared libraries: libssl.so.3`. Il servizio `portmaster-core` è statico e filtra comunque il traffico. Il blocco estrae l'interfaccia dall'RPM scaricato e installa `openssl3-libs` **solo se** la richiede ancora (verificato su F45 con Portmaster 2.2.9, dicembre 2026). Il problema è [safing/portmaster#2320](https://github.com/safing/portmaster/issues/2320): l'interfaccia parla solo con il servizio locale in HTTP e non le serve TLS. Quando una versione corretta sarà installata, `ldd /usr/lib/portmaster/portmaster | grep libssl.so.3` non mostrerà più nulla e la libreria si toglie con `sudo dnf remove openssl3-libs` (nient'altro la richiede).
-- **Aggiornamenti**: dopo l'installazione Portmaster aggiorna da solo i propri componenti, all'avvio e poi ogni ora. Gli aggiornamenti sono firmati da Safing, e `stable.v3.json` riporta lo SHA-256 di ogni componente. Rilanciare il blocco serve solo per aggiornare il pacchetto RPM in sé.
+- **firewalld**: `portmaster.service` dichiara `Conflicts=firewalld.service`, quindi i due non possono girare insieme: avviandone uno, systemd ferma l'altro. Lo script disabilita firewalld senza fermarlo: continua a filtrare fino al riavvio, poi il firewall è Portmaster, senza ambiguità. Le reti NAT di libvirt (§14) e i container Podman, senza firewalld, usano direttamente nftables.
+- **Connessioni in entrata**: Portmaster le blocca in modo predefinito, SSH compreso. Se amministri il PC da remoto, consenti `sshd` dall'interfaccia prima di averne bisogno.
+- **VM libvirt**: per lo stesso motivo una VM sulla rete NAT `default` riceve l'indirizzo (DHCP) ed esce su Internet, ma non raggiunge il DNS dell'host (`192.168.122.1`), quindi non risolve i nomi. Basta impostare nella VM un DNS esterno (es. `9.9.9.9`).
+- **iptables**: `portmaster-core` intercetta il traffico con iptables e NFQUEUE, tramite la libreria go-iptables che **esegue il comando `iptables`**. L'RPM non lo dichiara come dipendenza e non è garantito che sia installato, per questo lo script installa `iptables-nft` (l'iptables di Fedora, che usa nftables).
+- **OpenSSL 3**: l'interfaccia (`/usr/bin/portmaster` nell'RPM, che lo scriptlet sposta in `/usr/lib/portmaster/`) è collegata a `libssl.so.3`, ma l'RPM non lo dichiara. Fedora 45 è passata a OpenSSL 4 (`openssl-libs` contiene solo `libssl.so.4`) e la vecchia versione sta nel pacchetto di compatibilità `openssl3-libs`: senza, `portmaster` esce subito con `error while loading shared libraries: libssl.so.3`. Il servizio `portmaster-core` è statico e filtra comunque il traffico. Lo script estrae l'interfaccia dall'RPM scaricato e installa `openssl3-libs` **solo se** la richiede ancora. Il problema è [safing/portmaster#2320](https://github.com/safing/portmaster/issues/2320): l'interfaccia parla solo con il servizio locale in HTTP e non le serve TLS. Quando una versione corretta sarà installata, `ldd /usr/lib/portmaster/portmaster | grep libssl.so.3` non mostrerà più nulla e la libreria si toglie con `sudo dnf remove openssl3-libs` (nient'altro la richiede).
+- **Aggiornamenti**: dopo l'installazione Portmaster aggiorna da solo i propri componenti, all'avvio e poi ogni ora. Gli aggiornamenti sono firmati da Safing, e `stable.v3.json` riporta lo SHA-256 di ogni componente. Rilanciare lo script serve solo per aggiornare il pacchetto RPM in sé.
 - **Secure Boot**: nessun modulo kernel, quindi niente da firmare (§7).
 - **SELinux**: lo scriptlet assegna a `portmaster-core` il contesto `bin_t` (`semanage fcontext`) e lo rimuove alla disinstallazione.
 - **DNS**: le richieste che le app fanno a systemd-resolved via D-Bus vengono attribuite a systemd-resolved, non all'app. Le connessioni vengono comunque riconosciute per indirizzo IP.
 - **Se la rete smette di funzionare**: `sudo systemctl stop portmaster`. Arrestandosi, il servizio ripristina le regole iptables (`--recover-iptables`).
 - **Disinstallazione**: `sudo dnf remove portmaster && sudo systemctl enable --now firewalld`. Lo scriptlet rimuove anche `/usr/lib/portmaster` e `/var/lib/portmaster`.
 
-Da verificare in VM: rete dopo il riavvio, prompt di Portmaster per le connessioni, rete di VM libvirt e container Podman.
+Script: [`scripts/08-security--portmaster.sh`](scripts/08-security--portmaster.sh) (solo §8.2)
 
 ---
 
