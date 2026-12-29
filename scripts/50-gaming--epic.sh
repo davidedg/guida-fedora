@@ -34,10 +34,12 @@ flatpak info "$GEARLEVER" >/dev/null 2>&1 \
   || die "Gear Lever non è installato: lancia prima sudo bash scripts/16-apps--gearlever.sh (§16.9)."
 
 # I giochi Windows girano con GE-Proton, che il launcher scarica da solo: servono però i
-# driver Vulkan anche a 32 bit (quelli NVIDIA i686 li installa lo Steam del §50.0.1).
-for p in vulkan-loader.i686 nvidia-driver-libs.i686; do
-  pkg_installed "$p" || warn "Manca $p: i giochi Windows a 32 bit non partiranno (installalo, o lancia prima scripts/50-gaming--0-1-steam.sh)."
-done
+# driver Vulkan anche a 32 bit. vulkan-loader.i686 è una dipendenza di Steam (§50.0.1),
+# nvidia-driver-libs.i686 lo installa solo lo script del driver (§10).
+pkg_installed vulkan-loader.i686 \
+  || warn "Manca vulkan-loader.i686: i giochi Windows a 32 bit non partiranno. Lancia sudo bash scripts/50-gaming--0-1-steam.sh (§50.0.1)."
+pkg_installed nvidia-driver-libs.i686 \
+  || warn "Manca nvidia-driver-libs.i686: i giochi Windows a 32 bit non partiranno. Lancia sudo bash scripts/10-nvidia-driver.sh (§10)."
 
 # Percorso dell'AppImage di Epic già integrato, se c'è.
 epic_installed() {

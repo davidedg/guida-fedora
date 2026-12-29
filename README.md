@@ -2965,7 +2965,7 @@ Trovi *Epic Games Launcher* nel menu Giochi; si aggiorna da Gear Lever, su richi
 
 > Non va installato nulla a mano, né Proton da ProtonPlus ([§50.5](#s50-5)) né umu. Il launcher non contiene Wine né Proton, ma al primo gioco Windows chiede il consenso e scarica **GE-Proton** dalle release GitHub, in una versione scelta e fissata da Epic (dalla 0.129.0 è GE-Proton 11-14). Controlla l'archivio con SHA-512, lo tiene in `~/.local/share/com.epicgames.eglv2/compat/runtime` e lo aggiorna in background; la versione non si sceglie dall'app.
 >
-> Al sistema servono solo i driver Vulkan anche a 32 bit (`vulkan-loader.i686` e `nvidia-driver-libs.i686`, già installati per Steam, [§50.0.1](#s50-0-1)): lo script avvisa se mancano.
+> Al sistema servono solo i driver Vulkan anche a 32 bit: `vulkan-loader.i686`, che arriva con Steam ([§50.0.1](#s50-0-1)), e `nvidia-driver-libs.i686`, che arriva con il driver ([§10](#s10)). Lo script avvisa se ne manca uno.
 
 </details>
 
