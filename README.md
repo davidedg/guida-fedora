@@ -651,42 +651,106 @@ Script: [`scripts/05-base-software--brave-migrate.py`](scripts/05-base-software-
 
 ## 6. Repository e Codec Multimediali (negativo17)
 
-Un solo repository esterno per codec, driver NVIDIA ([§10](#s10)) e Steam ([§50](#s50)): **`fedora-multimedia` di [negativo17](https://negativo17.org/multimedia/)**. Contiene anche tutto il set NVIDIA/CUDA e Steam, quindi i repo `fedora-nvidia` e `fedora-steam` dello stesso autore non servono.
-
-**RPM Fusion non si usa.** negativo17 dichiara: *"This repository is NOT compatible with RPMFusion"*, e i due pubblicano pacchetti con lo stesso nome (`ffmpeg`, `x264`, `gstreamer1-plugins-ugly`, `nvidia-settings`, `steam`…). Lato codec non si perde nulla: l'ffmpeg di negativo17 ha gli stessi encoder di quello di RPM Fusion (x264, x265, SVT-AV1, fdk-aac, `h264/hevc/av1_nvenc`), gli stessi hwaccel (`cuda`, `vaapi`, `vdpau`, `vulkan`) e gli stessi filtri CUDA.
+Aggiunge **`fedora-multimedia` di [negativo17](https://negativo17.org/multimedia/)**, l'unico repository esterno per codec, driver NVIDIA ([§10](#s10)) e Steam ([§50](#s50)).
 
 ```bash
 sudo bash scripts/06-repos-codecs.sh
 ```
 
-Cosa fa, in ordine:
+> [!WARNING]
+> **Mai abilitare RPM Fusion**, né i repo `rpmfusion-nonfree-*` di Fedora (Plasma Welcome, Discover, `fedora-third-party enable`): è incompatibile con negativo17.
 
-1. Si ferma se trova RPM Fusion installato.
-2. `fedora-third-party disable`: spegne in modo esplicito i repo di terze parti di Fedora (`rpmfusion-nonfree-nvidia-driver`, `rpmfusion-nonfree-steam`, `google-chrome`). Sono già spenti di default, ma il gruppo `kde-desktop` installa `fedora-workstation-repositories` e Plasma Welcome può proporre di attivarli: riporterebbero akmod e lo Steam di RPM Fusion. Flathub e il repo Cisco openh264 non vengono toccati.
-3. Importa la chiave negativo17, che non è in `distribution-gpg-keys`, **solo se l'impronta coincide** con quella fissata nello script (`0C5D 0F47 0484 AE2F C40A 9B65 97F3 0089 93E8 909B`, scade il 31/08/2029). Da Fedora 45 RPM rifiuta i pacchetti con firma non verificabile.
-4. Aggiunge `fedora-multimedia` con `excludepkgs=akmod-nvidia,kmod-nvidia,mesa*` (vedi tabella).
-5. `dnf upgrade`: gli obsoletes di negativo17 sostituiscono da soli `ffmpeg-free`, `libavcodec-free`, `gstreamer1-plugins-bad-free`, openh264 di Cisco, ecc. Poi installa `ffmpeg gstreamer1-plugins-bad gstreamer1-plugins-ugly gstreamer1-plugin-libav` e verifica che ffmpeg venga da negativo17, con x264, x265, fdk-aac e NVENC.
+<details id="s6-dettagli">
+<summary><b>Dettagli</b>: passi dello script, perché negativo17, alternative a RPM Fusion, esclusioni (NVIDIA, Mesa), limite degli aggiornamenti, COPR</summary>
+<dl><dd>
 
-| Esclusione | Perché |
-|---|---|
-| `akmod-nvidia`, `kmod-nvidia` | Il modulo NVIDIA deve arrivare solo da `dkms-nvidia` ([§10](#s10)). Senza esclusione, `dnf install nvidia-driver` sceglie akmod come provider di `nvidia-kmod` (`kmod-nvidia` è solo un metapacchetto che richiede akmod). |
-| `mesa*` | negativo17 ricompila Mesa con **Epoch 1**: la sua versione vincerebbe sempre, anche quando Fedora ne pubblica una più recente. Il confronto degli spec 26.2.6 mostra una sola differenza funzionale, `-Dvideo-codecs=all`: H.264, H.265 e VC-1 in hardware nei driver video di Mesa (VA-API e Vulkan Video per AMD, Intel e nouveau/NVK). Qui non serve: con il driver NVIDIA la decodifica e la codifica hardware passano da NVDEC/NVENC del driver (`nvidia-driver-cuda-libs`), non da Mesa (ffmpeg, mpv e OBS direttamente, i browser tramite VA-API con `libva-nvidia-driver`, [§10](#s10)), e il 5900X non ha grafica integrata. Con la Mesa di Fedora anche il fallback grafico (llvmpipe, [§10](#s10)) resta aggiornato. |
+<details open>
+<summary>Cosa fa lo script, passo per passo</summary>
 
-> **Epoch 1 anche su altri pacchetti.** `libva`, `mpv`, `libheif`, `openh264`, `intel-mediasdk` e `xeve`/`xevd` restano quelli di negativo17 anche quando Fedora ne pubblica di più recenti: i loro aggiornamenti, anche di sicurezza, arrivano quando li ricompila negativo17. È il prezzo del repository unico. Per vederli: `rpm -qa --qf '%{epoch} %{name} %{vendor}\n' | grep negativo17`.
+> 1. Si ferma se trova RPM Fusion installato.
+> 2. Spegne i repo di terze parti di Fedora con `fedora-third-party disable`: `rpmfusion-nonfree-nvidia-driver`, `rpmfusion-nonfree-steam` e `google-chrome` (che resta attivo se hai scelto Chrome in [§5](#s5)). Flathub e il repo Cisco openh264 non vengono toccati.
+> 3. Importa la chiave negativo17 **solo se l'impronta coincide** con quella fissata nello script (`0C5D 0F47 0484 AE2F C40A 9B65 97F3 0089 93E8 909B`, scade il 31/08/2029). La chiave non è in `distribution-gpg-keys`, e da Fedora 45 RPM rifiuta i pacchetti con firma non verificabile.
+> 4. Aggiunge `fedora-multimedia` con `excludepkgs=akmod-nvidia,kmod-nvidia,mesa*`.
+> 5. Lancia `dnf upgrade`: gli obsoletes di negativo17 sostituiscono da soli `ffmpeg-free`, `libavcodec-free`, `gstreamer1-plugins-bad-free`, openh264 di Cisco, ecc.
+> 6. Installa `ffmpeg gstreamer1-plugins-bad gstreamer1-plugins-ugly gstreamer1-plugin-libav`, poi verifica che ffmpeg venga da negativo17, con x264, x265, fdk-aac e NVENC.
 
-Cosa resta fuori senza RPM Fusion:
+</details>
 
-| Pacchetto RPM Fusion | Alternativa |
-|---|---|
-| `lpf-mscore-fonts` (font Microsoft) | Costruiti in locale dallo script di [§16.0.2](#s16-0-2) |
-| `megasync` | Repo ufficiale MEGA ([§15.3](#s15-3)) |
-| `v4l2loopback` (camera virtuale di OBS) | Nessuna: non è né in Fedora né in negativo17 |
-| Emulatori (PCSX2, PPSSPP…), Kodi, Telegram | Flathub ([§16.0.1](#s16-0-1)); Discord: [§16.6](#s16-6) |
-| `vlc-plugins-freeworld`, `obs-studio-freeworld`, `audacity-freeworld` | Non servono: VLC, OBS e Audacity di Fedora usano l'ffmpeg di negativo17 (`libavcodec.so.63`), quindi hanno tutti i codec |
+<details open>
+<summary>Perché spegnere repo che sono già spenti</summary>
 
-> **Mai abilitare RPM Fusion**, né i repo `rpmfusion-nonfree-*` di Fedora (Plasma Welcome, Discover, `fedora-third-party enable`).
+> I repo di terze parti arrivano con il gruppo `kde-desktop`, che installa `fedora-workstation-repositories`. Di default sono spenti, ma Plasma Welcome può proporre di attivarli: riporterebbero akmod e lo Steam di RPM Fusion. Spegnerli in modo esplicito lo evita.
 
-**COPR limitati ai propri pacchetti.** I COPR delle sezioni successive (kernel CachyOS [§11](#s11), periferiche [§13](#s13)) sono mantenuti da singole persone. Se uno di loro pubblicasse un pacchetto con lo stesso nome di uno Fedora, `dnf upgrade` potrebbe installare quella build al posto di quella Fedora senza chiedere. Per questo ogni script che aggiunge un COPR lo limita subito ai pacchetti che gli servono, con `includepkgs` (`repo_limit` in [`scripts/lib/common.sh`](scripts/lib/common.sh)). È la stessa logica dell'`excludepkgs` su negativo17, al contrario: si elenca ciò che si prende, non ciò che si esclude. Il limite sta in `/etc/dnf/repos.override.d` e resta anche se il `.repo` viene riscritto. Per vederli: `grep -r includepkgs /etc/dnf/repos.override.d`. Se un giorno un pacchetto richiedesse una nuova dipendenza dallo stesso COPR, dnf si fermerebbe con *nothing provides*: in quel caso si allarga l'elenco con `sudo dnf config-manager setopt '<id-repo>.includepkgs=…'`. I repository dei vendor (Brave, VS Code) non sono limitati: pubblicano solo i propri prodotti.
+</details>
+
+<details open>
+<summary>Perché negativo17 e non RPM Fusion</summary>
+
+> negativo17 dichiara: *"This repository is NOT compatible with RPMFusion"*. I due pubblicano pacchetti con lo stesso nome (`ffmpeg`, `x264`, `gstreamer1-plugins-ugly`, `nvidia-settings`, `steam`…).
+>
+> Lato codec non si perde nulla: l'ffmpeg di negativo17 ha gli stessi encoder (x264, x265, SVT-AV1, fdk-aac, `h264/hevc/av1_nvenc`), gli stessi hwaccel (`cuda`, `vaapi`, `vdpau`, `vulkan`) e gli stessi filtri CUDA.
+>
+> `fedora-multimedia` contiene anche tutto il set NVIDIA/CUDA e Steam: i repo `fedora-nvidia` e `fedora-steam` dello stesso autore non servono.
+
+</details>
+
+<details open>
+<summary>Alternative ai pacchetti che stanno solo in RPM Fusion</summary>
+
+> | Pacchetto RPM Fusion | Alternativa |
+> |---|---|
+> | `lpf-mscore-fonts` (font Microsoft) | Costruiti in locale dallo script di [§16.0.2](#s16-0-2) |
+> | `megasync` | Repo ufficiale MEGA ([§15.3](#s15-3)) |
+> | `v4l2loopback` (camera virtuale di OBS) | Nessuna: non è né in Fedora né in negativo17 |
+> | Emulatori (PCSX2, PPSSPP…), Kodi, Telegram | Flathub ([§16.0.1](#s16-0-1)); Discord: [§16.6](#s16-6) |
+> | `vlc-plugins-freeworld`, `obs-studio-freeworld`, `audacity-freeworld` | Non servono: VLC, OBS e Audacity di Fedora usano l'ffmpeg di negativo17 (`libavcodec.so.63`), quindi hanno tutti i codec |
+
+</details>
+
+<details open>
+<summary>Perché il modulo NVIDIA è escluso</summary>
+
+> Il modulo deve arrivare solo da `dkms-nvidia` ([§10](#s10)). Senza esclusione, `dnf install nvidia-driver` sceglie akmod come provider di `nvidia-kmod` (`kmod-nvidia` è solo un metapacchetto che richiede akmod).
+
+</details>
+
+<details open>
+<summary>Perché Mesa resta quella di Fedora</summary>
+
+> negativo17 ricompila Mesa con **Epoch 1**: la sua versione vincerebbe sempre, anche quando Fedora ne pubblica una più recente. L'unica differenza funzionale (spec 26.2.6) è `-Dvideo-codecs=all`, cioè H.264, H.265 e VC-1 in hardware nei driver video di Mesa (VA-API e Vulkan Video per AMD, Intel e nouveau/NVK).
+>
+> Qui non serve: la codifica e la decodifica hardware passano da NVENC/NVDEC del driver NVIDIA (`nvidia-driver-cuda-libs`), direttamente per ffmpeg, mpv e OBS, tramite VA-API (`libva-nvidia-driver`, [§10](#s10)) per i browser. Il 5900X non ha grafica integrata. Con la Mesa di Fedora resta aggiornato anche il fallback grafico (llvmpipe, [§10](#s10)).
+
+</details>
+
+<details open>
+<summary>Limite noto: aggiornamenti di altri pacchetti con Epoch 1</summary>
+
+> `libva`, `mpv`, `libheif`, `openh264`, `intel-mediasdk` e `xeve`/`xevd` restano quelli di negativo17 anche quando Fedora ne pubblica di più recenti: i loro aggiornamenti, anche di sicurezza, arrivano quando li ricompila negativo17. È il prezzo del repository unico. Per vederli:
+>
+> ```bash
+> rpm -qa --qf '%{epoch} %{name} %{vendor}\n' | grep negativo17
+> ```
+
+</details>
+
+<details open>
+<summary>Perché i COPR sono limitati ai propri pacchetti</summary>
+
+> I COPR delle sezioni successive (kernel CachyOS [§11](#s11), periferiche [§13](#s13)) sono mantenuti da singole persone. Se uno di loro pubblicasse un pacchetto con lo stesso nome di uno Fedora, `dnf upgrade` potrebbe installare quella build senza chiedere. Per questo ogni script che aggiunge un COPR lo limita subito ai pacchetti che gli servono, con `includepkgs` (`repo_limit` in [`scripts/lib/common.sh`](scripts/lib/common.sh)). È il contrario dell'`excludepkgs` di negativo17: si elenca ciò che si prende, non ciò che si esclude.
+>
+> Il limite sta in `/etc/dnf/repos.override.d` e resta anche se il `.repo` viene riscritto. Per vederlo: `grep -r includepkgs /etc/dnf/repos.override.d`.
+>
+> Se un pacchetto richiedesse una nuova dipendenza dallo stesso COPR, dnf si fermerebbe con *nothing provides*. Si allarga l'elenco con `sudo dnf config-manager setopt '<id-repo>.includepkgs=…'`.
+>
+> I repository dei vendor (Brave, VS Code) non sono limitati: pubblicano solo i propri prodotti.
+
+</details>
+
+<sub>*[ritorna ad inizio sezione](#s6-dettagli)*</sub>
+
+</dd></dl>
+</details>
 
 Script: [`scripts/06-repos-codecs.sh`](scripts/06-repos-codecs.sh)
 
