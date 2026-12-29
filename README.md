@@ -1929,19 +1929,33 @@ Script: [`scripts/11-cachyos-kernel.sh`](scripts/11-cachyos-kernel.sh)
 
 ### 12.1 Profilo ICC e gaming fullscreen&nbsp;[↑](#indice)
 
-Il tuo profilo ICC esistente funziona normalmente per il desktop (System Settings → Display → Color Profile). Per i **giochi fullscreen**, storicamente KWin disattivava il "direct scanout" (bypass del compositor per la minima latenza) quando un profilo ICC era attivo — un compromesso prestazionale reale. Da Plasma 6.7/6.8 in poi KWin può delegare la trasformazione colore alla LUT hardware della GPU su driver/hardware compatibili, riducendo molto il problema. **Verifica la versione di Plasma installata** (`plasmashell --version`) e aggiorna a 6.7+ se disponibile per il miglior compromesso ICC + HDR + prestazioni simultanee.
+Il profilo ICC del monitor si imposta in System Settings → Display → Color Profile e sul desktop funziona normalmente. Per tenerlo attivo anche nei **giochi fullscreen** senza perdere prestazioni serve Plasma 6.7 o successivo: controlla con `plasmashell --version` e, se serve, aggiorna.
+
+<details>
+<summary>Perché conta la versione di Plasma</summary>
+
+> Storicamente KWin, con un profilo ICC attivo, disattivava il "direct scanout" (il gioco salta il compositor, per la minima latenza): un compromesso prestazionale reale. Da Plasma 6.7/6.8 in poi KWin può delegare la trasformazione colore alla LUT hardware della GPU, su driver e hardware compatibili, e il problema si riduce molto. È il miglior compromesso tra ICC, HDR e prestazioni insieme.
+
+</details>
 
 <a id="s12-2"></a>
 
 ### 12.2 HDR&nbsp;[↑](#indice)
 
-Attivabile in System Settings → Display & Monitor (toggle nativo dalla 6.2 in poi). Richiede driver NVIDIA con supporto explicit-sync (le versioni correnti serie Blackwell lo hanno). Per l'HDR nei giochi (GE-Proton con il driver Wayland) vedi [§50.6](#s50-6).
+Si attiva in System Settings → Display & Monitor (dalla 6.2 in poi). Richiede un driver NVIDIA con explicit sync: le versioni correnti per Blackwell lo hanno. Per l'HDR nei giochi vedi [§50.6](#s50-6).
 
 <a id="s12-3"></a>
 
 ### 12.3 VRR / FreeSync 240Hz&nbsp;[↑](#indice)
 
-System Settings → Display & Monitor → Display Configuration → **Adaptive Sync: Automatic** (applica VRR solo alle finestre fullscreen opache — l'impostazione consigliata per gaming; il default di Plasma è "Never"). Con setup multi-monitor sono segnalati occasionali flicker: se noti instabilità, prova a limitare VRR al solo monitor principale.
+System Settings → Display & Monitor → Display Configuration → **Adaptive Sync: Automatic**. Applica il VRR solo alle finestre fullscreen opache: è l'impostazione consigliata per il gaming (il default di Plasma è "Never").
+
+<details>
+<summary><b>Problema:</b> se con più monitor l'immagine sfarfalla</summary>
+
+> Con più monitor sono segnalati occasionali flicker: prova a lasciare il VRR attivo solo sul monitor principale.
+
+</details>
 
 ---
 
@@ -1973,11 +1987,18 @@ for s in scripts/13-devices--*.sh; do sudo bash "$s"; done
 sudo bash scripts/13-devices--ckbnextddg.sh
 ```
 
-[ckb-next-ddg](https://github.com/davidedg/ckb-next-ddg) è un fork personale di ckb-next, dal COPR `davidedg/ckb-next-ddg` (limitato ai pacchetti `ckb-next-ddg*`, [§6](#s6)). Sostituisce il `ckb-next` di Fedora (`Conflicts`/`Provides: ckb-next`): se questo è installato, lo script usa `dnf swap`. 
+[ckb-next-ddg](https://github.com/davidedg/ckb-next-ddg) è un fork personale di ckb-next, dal COPR `davidedg/ckb-next-ddg` (limitato ai pacchetti `ckb-next-ddg*`, [§6](#s6)). Sostituisce il `ckb-next` di Fedora (`Conflicts`/`Provides: ckb-next`): se è installato, lo script fa lo scambio con `dnf swap`.
 
-**Profili on-board (sperimentale).** lo script chiede se attivarlo. Se rispondi sì, crea il drop-in `/etc/systemd/system/ckb-next-daemon.service.d/90-experimental.conf`, che avvia il demone con `--enable-experimental` [README del fork](https://github.com/davidedg/ckb-next-ddg#k95-rgb-platinum-on-board-profiles-experimental). Rilanciando lo script e rispondendo no, il drop-in viene tolto. Senza domanda: `sudo CKB_EXPERIMENTAL=yes bash scripts/13-devices--ckbnextddg.sh` (oppure `no`).
+Lo script chiede se attivare i profili on-board, una funzione **sperimentale**: nel dubbio rispondi no.
 
+<details>
+<summary>Profili on-board (sperimentale)</summary>
 
+> Rispondendo sì, lo script crea il drop-in `/etc/systemd/system/ckb-next-daemon.service.d/90-experimental.conf`, che avvia il demone con `--enable-experimental` ([README del fork](https://github.com/davidedg/ckb-next-ddg#k95-rgb-platinum-on-board-profiles-experimental)). I rischi li elenca lo script prima di chiedere: scrive nella memoria flash della tastiera.
+>
+> Rilanciando lo script e rispondendo no, il drop-in viene tolto. Senza domanda: `sudo CKB_EXPERIMENTAL=yes bash scripts/13-devices--ckbnextddg.sh` (oppure `no`).
+
+</details>
 
 <a id="s13-2"></a>
 
@@ -1987,17 +2008,26 @@ sudo bash scripts/13-devices--ckbnextddg.sh
 sudo bash scripts/13-devices--openlinkhub.sh
 ```
 
-COPR `jurkovic-nikola/OpenLinkHub`, limitato al pacchetto `OpenLinkHub` ([§6](#s6)), servizio `OpenLinkHub`, dashboard su `http://localhost:27003`.
+Installa OpenLinkHub dal COPR `jurkovic-nikola/OpenLinkHub`, limitato al pacchetto `OpenLinkHub` ([§6](#s6)), e ne avvia il servizio. La dashboard è su `http://localhost:27003`.
 
-Se il chroot della release corrente non ha build, lo script lo rileva e usa quello della release precedente (`dnf copr enable jurkovic-nikola/OpenLinkHub fedora-44-x86_64`). Rilanciando lo script quando arrivano le build, il repo torna da solo al chroot giusto.
+**Poi disattiva le periferiche gestite da ckb-next-ddg.** OpenLinkHub prende il controllo di ogni dispositivo Corsair che riconosce, K95 RGB Platinum compresa, e due programmi sulla stessa periferica si disturbano:
 
-**Disattiva le periferiche gestite da ckb-next-ddg.** OpenLinkHub prende il controllo di ogni dispositivo Corsair che riconosce, tastiere comprese: la K95 RGB Platinum è tra quelle supportate, e due programmi sulla stessa periferica si disturbano. Dalla dashboard: *Settings → Supported Devices*, cerca il modello (`K95`), spegni l'interruttore *Enabled* della riga giusta (K95 PLATINUM, ID `6957` = `0x1B2D`) e premi *Save*. Poi riavvia il servizio:
+1. nella dashboard apri *Settings → Supported Devices* e cerca il modello (`K95`);
+2. spegni *Enabled* sulla riga giusta (K95 PLATINUM, ID `6957` = `0x1B2D`) e premi *Save*;
+3. riavvia il servizio:
 
-```bash
-sudo systemctl restart OpenLinkHub
-```
+   ```bash
+   sudo systemctl restart OpenLinkHub
+   ```
 
-A fine installazione lo script lo ricorda ed elenca i dispositivi Corsair collegati, con l'ID prodotto in decimale ed esadecimale come nella tabella della dashboard.
+A fine installazione lo script lo ricorda ed elenca i dispositivi Corsair collegati, con l'ID prodotto in decimale ed esadecimale come nella dashboard.
+
+<details>
+<summary>Se il COPR non ha ancora build per la tua Fedora</summary>
+
+> Lo script lo rileva e usa le build della release precedente (`dnf copr enable jurkovic-nikola/OpenLinkHub fedora-44-x86_64`). Rilanciandolo quando arrivano quelle giuste, il repo torna da solo alla release corrente.
+
+</details>
 
 <a id="s13-3"></a>
 
@@ -2007,9 +2037,16 @@ A fine installazione lo script lo ricorda ed elenca i dispositivi Corsair colleg
 sudo bash scripts/13-devices--openlogi.sh
 ```
 
-[OpenLogi](https://github.com/AprilNEA/OpenLogi) gestisce il mouse (HID++) e la webcam (UVC). Lo script scarica l'ultima release dall'URL ufficiale `https://openlogi.org/download/linux-rpm`, che reindirizza alla release GitHub. L'RPM non ha firma RPM: lo script verifica la **firma minisign** della release con la chiave pubblica di OpenLogi, fissata nello script, e rifiuta un file alterato. Abilita poi l'agente utente `openlogi-agent` per tutti gli utenti (`systemctl --global`).
+[OpenLogi](https://github.com/AprilNEA/OpenLogi) gestisce il mouse (HID++) e la webcam (UVC). Non c'è un repo: **per aggiornare si rilancia lo script**. Il progetto è in sviluppo attivo: leggi il changelog prima di aggiornare.
 
-Non c'è un repo: **per aggiornare si rilancia lo script**. Il progetto è in sviluppo attivo: leggi il changelog prima di aggiornare.
+<details>
+<summary>Da dove arriva e come viene verificato</summary>
+
+> Lo script scarica l'ultima release dall'URL ufficiale `https://openlogi.org/download/linux-rpm`, che reindirizza alla release GitHub. L'RPM non ha firma RPM: lo script verifica la **firma minisign** della release con la chiave pubblica di OpenLogi, fissata nello script, e rifiuta un file alterato.
+>
+> Abilita poi l'agente `openlogi-agent` per tutti gli utenti (`systemctl --global`).
+
+</details>
 
 <a id="s13-4"></a>
 
@@ -2020,15 +2057,22 @@ sudo bash scripts/13-devices--arctissoundmanager.sh
 asm-setup     # da utente normale: configura PipeWire per il tuo utente
 ```
 
-COPR `loteran/arctis-sound-manager`. Interfaccia PipeWire in stile SteelSeries Sonar: equalizzatore, mixer a 4 canali, livello della batteria.
+Interfaccia PipeWire in stile SteelSeries Sonar: equalizzatore, mixer a 4 canali, livello della batteria. Arriva dal COPR `loteran/arctis-sound-manager`.
 
-Durante l'installazione il pacchetto aggiunge da sé un secondo COPR, `lkiesow/noise-suppression-for-voice` (file `/etc/yum.repos.d/_asm-noise-suppression-for-voice.repo`), e installa in background il plugin LADSPA per la soppressione del rumore del microfono (ClearCast). Lo script limita entrambi i COPR ai rispettivi pacchetti ([§6](#s6)).
+<details>
+<summary>Il secondo COPR, aggiunto dal pacchetto</summary>
+
+> Durante l'installazione il pacchetto aggiunge da sé un altro COPR, `lkiesow/noise-suppression-for-voice` (file `/etc/yum.repos.d/_asm-noise-suppression-for-voice.repo`), e installa in background il plugin LADSPA per la soppressione del rumore del microfono (ClearCast). Lo script limita entrambi i COPR ai rispettivi pacchetti ([§6](#s6)).
+
+</details>
 
 <a id="s13-5"></a>
 
 ### 13.5 Controller Xbox (cablato)&nbsp;[↑](#indice)
 
-Nessuno script: non c'è nulla da installare. Il driver `xpad` sta in `kernel-modules-extra`, che Fedora 45 KDE installa di default e aggiorna insieme a ogni kernel. Nel kernel CachyOS ([§11](#s11)) è in `kernel-cachyos-modules`. Il controller funziona collegandolo, e Steam Input lo gestisce nativamente. Verifica: `modinfo -F filename xpad`.
+Nessuno script: non c'è nulla da installare. Il controller funziona collegandolo, e Steam Input lo gestisce nativamente. Verifica: `modinfo -F filename xpad`.
+
+Il driver `xpad` sta in `kernel-modules-extra`, che Fedora 45 KDE installa di default e aggiorna insieme a ogni kernel; nel kernel CachyOS ([§11](#s11)) è in `kernel-cachyos-modules`.
 
 <a id="s13-6"></a>
 
@@ -2039,47 +2083,96 @@ sudo bash scripts/13-devices--hplip.sh
 hp-setup -i   # da utente normale, interattivo: rileva il dispositivo, configura CUPS, scarica il plugin proprietario HP
 ```
 
-`hplip` supporta stampa e scansione sul modello 6500A, ma **richiede il plugin proprietario**, non incluso per licenza: `hp-setup` lo scarica al momento giusto. Senza, lo scanner non funziona. Per la scansione lo script installa **Skanlite** (nativo KDE/KSane).
+`hp-setup` scarica il **plugin proprietario** di HP, non incluso in `hplip` per licenza: senza, lo scanner non funziona. Per la scansione lo script installa **Skanlite** (nativo KDE/KSane).
 
-> Nota dalla community: su alcune unità 6500A l'ADF (alimentatore documenti) non viene riconosciuto per la scansione, mentre funziona per la copia. Se ti serve, verifica; in caso limitati allo scanner flatbed, che è affidabile.
+<details>
+<summary><b>Problema:</b> se la scansione non vede l'alimentatore dei documenti (ADF)</summary>
+
+> La community lo segnala su alcune unità 6500A: l'ADF funziona per la copia ma non per la scansione. In quel caso usa il piano dello scanner, che è affidabile.
+
+</details>
 
 <a id="s13-7"></a>
 
 ### 13.7 UPS CyberPower (NUT)&nbsp;[↑](#indice)
 
-Consigliato **NUT** invece del tool proprietario CyberPower (`PowerPanel Personal`): supporta i CyberPower con il driver `usbhid-ups`, si integra con systemd ed è pacchettizzato da Fedora. Non installare entrambi insieme.
-
-Collega l'UPS con il cavo USB, poi:
+Si usa **NUT**, dai repo Fedora, invece del tool proprietario CyberPower (`PowerPanel Personal`): non installarli entrambi. Collega l'UPS con il cavo USB, poi:
 
 ```bash
 sudo bash scripts/13-devices--nut.sh
 ```
 
-Lo script configura NUT in modalità **standalone** (l'UPS è collegato a questa macchina, che lo controlla e si spegne da sola), aggiungendo righe ai file del pacchetto in `/etc/ups/` senza sostituirli:
-
-- `ups.conf`: la sezione `[cyberpower]` presa dall'autodetect USB di `nut-scanner -U`, con driver e ID del dispositivo. Se non trova nessun UPS si ferma; se ne trova più di uno elenca le sezioni da scegliere a mano. Il nome si cambia con `sudo UPS_NAME=nome bash scripts/13-devices--nut.sh`.
-- `nut.conf`: `MODE=standalone` (il default `none` non avvia nulla).
-- `upsd.users`: l'utente `monuser` con password casuale, usato da upsmon.
-- `upsmon.conf`: la sola riga `MONITOR cyberpower@localhost … primary`. Il resto del file resta quello del pacchetto, compreso `POWERDOWNFLAG`, che a fine shutdown dice all'UPS di togliere l'alimentazione.
-
-Poi abilita i servizi (le preset di Fedora li lasciano disabilitati: `nut-driver-enumerator` crea un `nut-driver@cyberpower` per ogni sezione di `ups.conf`, più `nut-server` e `nut-monitor`) e controlla che l'UPS risponda e che upsmon sia collegato. Lo si può rilanciare: i passi già fatti vengono saltati. Verifica:
+Il PC controlla l'UPS e si spegne da solo quando la batteria sta per finire. Verifica:
 
 ```bash
 upsc cyberpower@localhost ups.status   # OL = rete, OB = batteria, LB = batteria scarica
 upsc -c cyberpower@localhost           # client collegati: deve comparire upsmon (127.0.0.1 o ::1)
-upsc cyberpower@localhost | grep -E 'battery\.(charge|runtime)|\.low|ups\.(status|load)|ups\.delay'
 ```
 
-Nell'ultimo comando contano le soglie e i ritardi:
+Perché il PC si riaccenda da solo al ritorno della corrente, nel BIOS imposta "Restore on AC Power Loss" su *Power On*.
 
-- `battery.charge.low` / `battery.runtime.low` (sul CP1500EPFCLCD 10% e 300 s): sotto una delle due l'UPS segnala `LB` e upsmon avvia lo spegnimento.
-- `ups.delay.shutdown` (60 s): dopo lo spegnimento del PC, l'UPS aspetta questo tempo prima di togliere corrente alle prese; `ups.delay.start` (120 s) è l'attesa prima di ridarla quando torna la rete.
+> [!WARNING]
+> `sudo upsmon -c fsd`, la prova di spegnimento, **spegne subito il sistema** e poi toglie corrente a tutto ciò che è collegato all'UPS. Non lanciarla in una VM con l'UPS passato in USB: anche il PC host resterebbe senza corrente, senza uno shutdown pulito.
 
-**Prova di mancanza rete** (sicura: non spegne nulla). In un terminale lascia aperto `journalctl -f -u nut-monitor -u nut-driver@cyberpower`, poi stacca l'UPS dalla presa a muro per 30–60 secondi e ricollegalo. Staccando lo stato diventa `OB DISCHRG` e nel journal compare `UPS cyberpower@localhost on battery` (più un messaggio `wall` nei terminali aperti); ricollegando torna `OL` con `on line power`.
+<details id="s13-7-dettagli">
+<summary><b>Dettagli</b>: perché NUT, cosa configura lo script, soglie e ritardi, prova di mancanza rete, prova di spegnimento</summary>
+<dl><dd>
 
-**Prova di spegnimento** (solo sulla macchina reale): `sudo upsmon -c fsd` simula la batteria scarica e **spegne subito il sistema**. Dopo uno shutdown pulito l'UPS toglie corrente alle prese per circa `ups.delay.shutdown` e la ridà quando c'è la rete: per un attimo si spegne tutto ciò che è collegato all'UPS. Perché il PC si riaccenda da solo, nel BIOS imposta "Restore on AC Power Loss" su *Power On*.
+<details open>
+<summary>Perché NUT</summary>
 
-> In una VM con l'UPS passato in USB non fare la prova di spegnimento: l'UPS toglierebbe corrente anche al PC host, senza uno shutdown pulito.
+> Supporta i CyberPower con il driver `usbhid-ups`, si integra con systemd ed è pacchettizzato da Fedora.
+
+</details>
+
+<details open>
+<summary>Cosa configura lo script</summary>
+
+> NUT lavora in modalità **standalone**: l'UPS è collegato a questa macchina, che lo controlla e si spegne da sola. Lo script aggiunge righe ai file del pacchetto in `/etc/ups/`, senza sostituirli:
+>
+> - `ups.conf`: la sezione `[cyberpower]` presa dall'autodetect USB di `nut-scanner -U`, con driver e ID del dispositivo. Se non trova nessun UPS si ferma; se ne trova più di uno elenca le sezioni da scegliere a mano. Il nome si cambia con `sudo UPS_NAME=nome bash scripts/13-devices--nut.sh`.
+> - `nut.conf`: `MODE=standalone` (il default `none` non avvia nulla).
+> - `upsd.users`: l'utente `monuser` con password casuale, usato da upsmon.
+> - `upsmon.conf`: la sola riga `MONITOR cyberpower@localhost … primary`. Il resto del file resta quello del pacchetto, compreso `POWERDOWNFLAG`, che a fine shutdown dice all'UPS di togliere l'alimentazione.
+>
+> Poi abilita i servizi, che le preset di Fedora lasciano disabilitati (`nut-driver-enumerator` crea un `nut-driver@cyberpower` per ogni sezione di `ups.conf`, più `nut-server` e `nut-monitor`), e controlla che l'UPS risponda e che upsmon sia collegato. Si può rilanciare: i passi già fatti vengono saltati.
+
+</details>
+
+<details open>
+<summary>Soglie e ritardi</summary>
+
+> ```bash
+> upsc cyberpower@localhost | grep -E 'battery\.(charge|runtime)|\.low|ups\.(status|load)|ups\.delay'
+> ```
+>
+> - `battery.charge.low` / `battery.runtime.low` (sul CP1500EPFCLCD 10% e 300 s): sotto una delle due l'UPS segnala `LB` e upsmon avvia lo spegnimento.
+> - `ups.delay.shutdown` (60 s): dopo lo spegnimento del PC, l'UPS aspetta questo tempo prima di togliere corrente alle prese.
+> - `ups.delay.start` (120 s): l'attesa prima di ridarla quando torna la rete.
+
+</details>
+
+<details open>
+<summary>Prova di mancanza rete (sicura: non spegne nulla)</summary>
+
+> In un terminale lascia aperto `journalctl -f -u nut-monitor -u nut-driver@cyberpower`, poi stacca l'UPS dalla presa a muro per 30–60 secondi e ricollegalo.
+>
+> - Staccando, lo stato diventa `OB DISCHRG` e nel journal compare `UPS cyberpower@localhost on battery`, più un messaggio `wall` nei terminali aperti.
+> - Ricollegando torna `OL`, con `on line power`.
+
+</details>
+
+<details open>
+<summary>Prova di spegnimento (solo sulla macchina reale)</summary>
+
+> `sudo upsmon -c fsd` simula la batteria scarica. Dopo uno shutdown pulito l'UPS toglie corrente alle prese per circa `ups.delay.shutdown` e la ridà quando c'è la rete: per un attimo si spegne tutto ciò che è collegato all'UPS.
+
+</details>
+
+<sub>*[ritorna ad inizio sezione](#s13-7-dettagli)*</sub>
+
+</dd></dl>
+</details>
 
 Script: [`scripts/13-devices--*.sh`](scripts/) (uno per periferica, vedi tabella)
 
@@ -2089,17 +2182,29 @@ Script: [`scripts/13-devices--*.sh`](scripts/) (uno per periferica, vedi tabella
 
 ## 14. Virtualizzazione&nbsp;[↑](#indice)
 
-Sostituto di VMware Workstation più vicino in termini di funzionalità: **virt-manager + QEMU/KVM** (nativo, integrazione SELinux via `svirt`, snapshot qcow2, cartelle condivise via virtiofs, accelerazione 3D via VirtIO-GPU, passthrough GPU opzionale).
+**virt-manager + QEMU/KVM**, il sostituto di VMware Workstation più vicino per funzionalità: nativo, integrazione SELinux via `svirt`, snapshot qcow2, cartelle condivise via virtiofs, accelerazione 3D via VirtIO-GPU, passthrough GPU opzionale.
 
 ```bash
 sudo bash scripts/14-virtualization.sh
 ```
 
-Lo script installa il gruppo `@virtualization`, abilita i socket dei demoni libvirt (`virtqemud`, `virtnetworkd`, `virtstoraged`, `virtproxyd`) e aggiunge il tuo utente al gruppo `libvirt`: esci e rientra perché abbia effetto.
+Lo script aggiunge il tuo utente al gruppo `libvirt`: **esci e rientra** perché abbia effetto.
 
-Fedora usa i **demoni libvirt modulari**, attivati dai socket abilitati dai preset: `virtqemud` per le VM, `virtnetworkd` per le reti, `virtproxyd` per i client. **Non abilitare `libvirtd`**: il suo socket (`/run/libvirt/libvirt-sock`) è lo stesso di `virtproxyd`, e i due insiemi di demoni entrerebbero in conflitto.
+**Non abilitare `libvirtd`**: entrerebbe in conflitto con i demoni che Fedora usa al suo posto.
 
-I dischi delle VM finiscono in `/var/lib/libvirt/images`, già un subvolume Btrfs separato ed escluso dalle snapshot di sistema ([§1.3](#s1-3)) — vanno backuppati a parte se servono ([§15](#s15)).
+<details>
+<summary>I demoni libvirt modulari</summary>
+
+> Lo script installa il gruppo `@virtualization` e abilita i socket dei demoni modulari, che partono quando servono: `virtqemud` per le VM, `virtnetworkd` per le reti, `virtstoraged` per i dischi, `virtproxyd` per i client. Il socket di `libvirtd` (`/run/libvirt/libvirt-sock`) è lo stesso di `virtproxyd`: per questo i due insiemi di demoni non convivono.
+
+</details>
+
+<details>
+<summary>Dove stanno i dischi delle VM</summary>
+
+> In `/var/lib/libvirt/images`, già un subvolume Btrfs separato ed escluso dagli snapshot di sistema ([§1.3](#s1-3)). Se servono, vanno salvati a parte ([§15](#s15)).
+
+</details>
 
 Script: [`scripts/14-virtualization.sh`](scripts/14-virtualization.sh)
 
@@ -2121,9 +2226,21 @@ for s in scripts/15-backup--*.sh; do sudo bash "$s"; done
 | [15.2](#s15-2) | restic / Backrest | Backup incrementale cifrato, granulare, con interfaccia web (Backrest) | [`15-backup--restic.sh`](scripts/15-backup--restic.sh) |
 | [15.3](#s15-3) | MEGA / OneDrive / GDrive / Dropbox | Sync dei soli file più importanti (documenti, non l'intero sistema) | nessuno: istruzioni sotto |
 
-**Escludi sempre** i subvolumi della home ([§1.4](#s1-4): `~/Games`, `~/.local/share/Steam/steamapps`, `~/.cache/nvidia`, `~/AppImages` e ogni altra voce di `configs/btrfs/home-subvolumes.conf`) da qualunque job di backup — verifica in particolare Veeam e restic, che lavorano per percorso e non rispettano automaticamente i confini dei subvolumi Btrfs come fa Snapper. Gli script stampano l'elenco dei percorsi da escludere, di tutti gli utenti (le righe di `/etc/fstab` che montano `users/<utente>/<nome>`). Escludi anche le cache dei Flatpak, `~/.var/app/*/cache`: dentro ci sono le cache shader dei launcher Flatpak (Heroic, Bottles, Faugus), che si ricreano da sole. Se hai creato lo swap su disco ([§2.4](#s2-4)), escludi anche `/var/swap`.
+**Da escludere in ogni job di backup:**
 
-**Segreti nel filesystem**: `/var/lib/dkms/mok.key` (chiave personale, [§7](#s7)) apre la catena Secure Boot. Escludila dai backup non cifrati, oppure usa solo destinazioni cifrate (restic lo è sempre).
+- i subvolumi della home ([§1.4](#s1-4)): `~/Games`, `~/.local/share/Steam/steamapps`, `~/.cache/nvidia`, `~/AppImages` e ogni altra voce di `configs/btrfs/home-subvolumes.conf`. Gli script stampano l'elenco completo, di tutti gli utenti;
+- le cache dei Flatpak, `~/.var/app/*/cache`: contengono le cache shader dei launcher (Heroic, Bottles, Faugus), che si ricreano da sole;
+- `/var/swap`, se hai creato lo swap su disco ([§2.4](#s2-4)).
+
+> [!WARNING]
+> `/var/lib/dkms/mok.key` (chiave personale, [§7](#s7)) apre la catena Secure Boot. Escludila dai backup non cifrati, oppure usa solo destinazioni cifrate (restic lo è sempre).
+
+<details>
+<summary>Perché vanno esclusi a mano</summary>
+
+> Veeam e restic lavorano per percorso e non rispettano da soli i confini dei subvolumi Btrfs, come invece fa Snapper. L'elenco stampato dagli script viene dalle righe di `/etc/fstab` che montano `users/<utente>/<nome>`.
+
+</details>
 
 <a id="s15-1"></a>
 
@@ -2131,9 +2248,17 @@ for s in scripts/15-backup--*.sh; do sudo bash "$s"; done
 
 ```bash
 sudo bash scripts/15-backup--veeam.sh
+sudo veeam    # primo avvio: accetta la EULA e crea il job, con le esclusioni indicate sopra
 ```
 
-Veeam non ha un repo Fedora: lo script usa il repo ufficiale per RHEL 10 (`agent-13`), lo stesso che configurerebbe il pacchetto `veeam-release-el10`, dopo averne importato la chiave solo se l'impronta coincide con quella fissata nello script. Il `.repo` punta alla copia locale della chiave, quindi un'eventuale chiave nuova non viene importata in automatico durante gli aggiornamenti. La variante `veeam-nosnap` non usa il modulo kernel `blksnap`: niente DKMS né firma MOK. Il servizio `veeamservice` resta attivo; al primo avvio di `sudo veeam` accetta la EULA e crea il job, con le esclusioni indicate sopra. Per passare a una nuova versione maggiore (Veeam Agent 14) va aggiornato l'URL nello script.
+<details>
+<summary>Repository, chiave e variante <code>nosnap</code></summary>
+
+> - **Repository**: Veeam non ne ha uno per Fedora. Lo script usa quello ufficiale per RHEL 10 (`agent-13`), lo stesso che configurerebbe il pacchetto `veeam-release-el10`. Per passare a una nuova versione maggiore (Veeam Agent 14) va aggiornato l'URL nello script.
+> - **Chiave**: importata solo se l'impronta coincide con quella fissata nello script. Il `.repo` punta alla copia locale, quindi un'eventuale chiave nuova non viene importata in automatico durante gli aggiornamenti.
+> - **`veeam-nosnap`** non usa il modulo kernel `blksnap`: niente DKMS né firma MOK. Il servizio `veeamservice` resta attivo.
+
+</details>
 
 <a id="s15-2"></a>
 
@@ -2151,10 +2276,10 @@ restic arriva dai repo Fedora. Backrest, l'interfaccia web di restic, per ora va
 
 Nessuno script: per questi client non c'è un repo da installare in modo verificato.
 
-- OneDrive non ha client ufficiale Linux: usa il client open source [`abraunegg/onedrive`](https://github.com/abraunegg/onedrive) (disponibile via COPR; verifica nella sua documentazione quello corrente per Fedora).
-- Google Drive non ha client ufficiale Linux: `rclone` o GNOME Online Accounts sono le opzioni più pragmatiche.
-- Dropbox ha un repo RPM ufficiale: segui le istruzioni aggiornate su [dropbox.com/install-linux](https://www.dropbox.com/install-linux) (l'URL del repo può cambiare).
-- MEGA (`megasync`) non viene da RPM Fusion ([§6](#s6)): usa il pacchetto ufficiale per Fedora da [mega.io/desktop](https://mega.io/desktop), che aggiunge il repo `mega.nz/linux/repo/Fedora_45/`.
+- **OneDrive** non ha un client ufficiale per Linux: usa il client open source [`abraunegg/onedrive`](https://github.com/abraunegg/onedrive) (disponibile via COPR; verifica nella sua documentazione quello corrente per Fedora).
+- **Google Drive** non ha un client ufficiale per Linux: `rclone` o GNOME Online Accounts sono le opzioni più pragmatiche.
+- **Dropbox** ha un repo RPM ufficiale: segui le istruzioni aggiornate su [dropbox.com/install-linux](https://www.dropbox.com/install-linux) (l'URL del repo può cambiare).
+- **MEGA** (`megasync`) non viene da RPM Fusion ([§6](#s6)): usa il pacchetto ufficiale per Fedora da [mega.io/desktop](https://mega.io/desktop), che aggiunge il repo `mega.nz/linux/repo/Fedora_45/`.
 
 Script: [`scripts/15-backup--*.sh`](scripts/) (uno per strumento, vedi tabella)
 
@@ -2164,7 +2289,7 @@ Script: [`scripts/15-backup--*.sh`](scripts/) (uno per strumento, vedi tabella)
 
 ## 16. Applicativi di Produttività&nbsp;[↑](#indice)
 
-Uno script per programma, `16-apps--<nome>.sh`: sono indipendenti e si lanciano solo per i programmi che servono. I prerequisiti ([§16.0](#s16-0): Flathub e font) vanno per primi: i loro script hanno il prefisso `0-N` nel nome proprio per finire in testa all'ordine alfabetico. Tutti insieme:
+Uno script per programma, `16-apps--<nome>.sh`: sono indipendenti e si lanciano solo per i programmi che servono. Prima vanno i prerequisiti ([§16.0](#s16-0): Flathub e font), che nel ciclo "tutti insieme" partono già per primi:
 
 ```bash
 for s in scripts/16-apps--*.sh; do sudo bash "$s"; done
@@ -2198,9 +2323,16 @@ Yakuake, Kate e KeePassXC sono nel software di base ([§5](#s5)).
 sudo bash scripts/16-apps--0-1-flathub.sh
 ```
 
-Le app Flatpak di questa guida arrivano da [Flathub](https://flathub.org). Fedora preinstalla il remote `flathub`, ma **spento** (pacchetto `fedora-flathub-remote`), e `fedora-third-party disable` della [§6](#s6) lo lascia così. Per questo il classico `flatpak remote-add --if-not-exists flathub …` da solo non basta: trova il remote già presente, non lo riaccende, e l'installazione fallisce con `Can't fetch summary from disabled remote 'flathub'`. Lo script aggiunge il remote se manca e lo abilita (`flatpak remote-modify --enable flathub`).
+Attiva [Flathub](https://flathub.org), da cui arrivano le app Flatpak di questa guida. Serve per averlo subito anche in Discover: gli script che installano Flatpak lo attivano comunque da soli.
 
-Gli script che installano Flatpak ([§16.1](#s16-1), [§16.3](#s16-3), [§16.5](#s16-5)–[§16.9](#s16-9), [§50.2](#s50-2)–[§50.5](#s50-5), [§50.7](#s50-7)) fanno comunque lo stesso controllo da soli, quindi funzionano anche lanciati singolarmente. Rilanciare lo script della [§6](#s6) non spegne di nuovo Flathub.
+<details>
+<summary>Perché Flathub è spento, e perché <code>remote-add</code> non basta</summary>
+
+> Fedora preinstalla il remote `flathub`, ma **spento** (pacchetto `fedora-flathub-remote`), e `fedora-third-party disable` della [§6](#s6) lo lascia così. Il classico `flatpak remote-add --if-not-exists flathub …` trova il remote già presente, non lo riaccende, e l'installazione fallisce con `Can't fetch summary from disabled remote 'flathub'`. Lo script aggiunge il remote se manca e lo abilita (`flatpak remote-modify --enable flathub`).
+>
+> Rilanciare lo script della [§6](#s6) non spegne di nuovo Flathub.
+
+</details>
 
 <a id="s16-0-2"></a>
 
@@ -2210,17 +2342,63 @@ Gli script che installano Flatpak ([§16.1](#s16-1), [§16.3](#s16-3), [§16.5](
 sudo bash scripts/16-apps--0-2-fonts.sh
 ```
 
-I "core fonts" Microsoft (Arial, Times New Roman, Courier New, Verdana, Georgia, Trebuchet, Comic Sans, Impact, Andale Mono, Webdings) non si possono ridistribuire, quindi nessun repository li pubblica già pronti. RPM Fusion offre `lpf-mscore-fonts`, una ricetta che li costruisce in locale. Lo script fa lo stesso **senza abilitare RPM Fusion** ([§6](#s6)):
+Installa i font che servono a mantenere l'impaginazione dei documenti Office:
 
-1. scarica il solo `lpf-mscore-fonts` dal repo RPM Fusion nonfree, con un repo temporaneo valido solo per quel `dnf download`;
-2. ne verifica la firma con la chiave RPM Fusion presa dal pacchetto Fedora `distribution-gpg-keys`, usando un portachiavi temporaneo: la chiave non entra nel portachiavi di sistema;
-3. ne estrae lo spec `ms-core-fonts` e le configurazioni fontconfig, poi scarica i font originali da SourceForge verificandone gli SHA-256 fissati nello script. I file `.exe` non vengono eseguiti: sono archivi da cui `cabextract` estrae i font. I 7 file corefonts coincidono con il PKGBUILD AUR `ttf-ms-fonts`. `EUupdate.EXE`, che porta Arial, Times, Trebuchet e Verdana aggiornati, coincide con l'MD5 pubblicato da SourceForge;
-4. costruisce con `rpmbuild`, da utente normale, 12 veri RPM `ms-core-*-fonts` e li installa. `lpf` e `lpf-mscore-fonts` non vengono installati. Lo spec di RPM Fusion usa ancora le macro font obsolete (`%_font_pkg`): gli avvisi di `rpmbuild` finiscono in un log, mostrato solo se la costruzione fallisce. Fallirà quando Fedora toglierà quelle macro;
-5. alla fine, anche se si è fermato con un errore, rimuove gli strumenti di costruzione che ha installato lui (`rpm-build`, `cabextract`, `cpio`, `distribution-gpg-keys`, `fonts-rpm-macros`), non quelli già presenti. Se nel frattempo un altro pacchetto li richiede (lutris richiede `cabextract`), li lascia installati invece di portarsi dietro l'altra app. Le dipendenze dei font (`fontconfig`, `xorg-x11-font-utils`) le porta dnf e restano.
+- **Carlito e Caladea**, compatibili con Calibri e Cambria;
+- i **"core fonts" Microsoft** (Arial, Times New Roman, Courier New, Verdana, Georgia, Trebuchet, Comic Sans, Impact, Andale Mono, Webdings), costruiti in locale.
 
-I font finiscono in `/usr/share/fonts/ms-core`, visibili anche alle app Flatpak come OnlyOffice. Sono RPM normali: si rimuovono con `sudo dnf remove 'ms-core-*'`. dnf5 avvisa `skipped OpenPGP checks` perché i pacchetti costruiti in locale non sono firmati: l'integrità è garantita dai controlli dei passi 2 e 3. Per installare solo Carlito e Caladea, senza i font Microsoft: `sudo MS_FONTS=no bash scripts/16-apps--0-2-fonts.sh`.
+Per saltare i font Microsoft: `sudo MS_FONTS=no bash scripts/16-apps--0-2-fonts.sh`.
 
-Calibri e Cambria (font "ClearType" di Office) non fanno parte dei core fonts. Lo script installa `google-carlito-fonts` e `google-crosextra-caladea-fonts`, metricamente compatibili: `fc-match Calibri` → Carlito. I documenti mantengono quindi la stessa impaginazione.
+<details id="s16-0-2-dettagli">
+<summary><b>Dettagli</b>: perché si costruiscono in locale, i passi dello script, provenienza e controlli, Calibri e Cambria, rimozione</summary>
+<dl><dd>
+
+<details open>
+<summary>Perché si costruiscono in locale</summary>
+
+> I core fonts non si possono ridistribuire, quindi nessun repository li pubblica già pronti. RPM Fusion offre `lpf-mscore-fonts`, una ricetta che li costruisce sul PC: lo script fa lo stesso **senza abilitare RPM Fusion** ([§6](#s6)).
+
+</details>
+
+<details open>
+<summary>I passi dello script</summary>
+
+> 1. Scarica il solo `lpf-mscore-fonts` dal repo RPM Fusion nonfree, con un repo temporaneo valido solo per quel `dnf download`.
+> 2. Ne verifica la firma con la chiave RPM Fusion presa dal pacchetto Fedora `distribution-gpg-keys`, usando un portachiavi temporaneo: la chiave non entra nel portachiavi di sistema.
+> 3. Ne estrae lo spec `ms-core-fonts` e le configurazioni fontconfig, poi scarica i font originali da SourceForge e ne verifica gli SHA-256.
+> 4. Costruisce con `rpmbuild`, da utente normale, 12 veri RPM `ms-core-*-fonts` e li installa. `lpf` e `lpf-mscore-fonts` non vengono installati.
+> 5. Alla fine, anche se si è fermato con un errore, rimuove gli strumenti di costruzione che ha installato lui (`rpm-build`, `cabextract`, `cpio`, `distribution-gpg-keys`, `fonts-rpm-macros`), non quelli già presenti né quelli richiesti nel frattempo da un altro pacchetto (lutris richiede `cabextract`). Le dipendenze dei font (`fontconfig`, `xorg-x11-font-utils`) le porta dnf e restano.
+
+</details>
+
+<details open>
+<summary>Provenienza e controlli</summary>
+
+> - Gli SHA-256 dei font sono fissati nello script. I 7 file corefonts coincidono con il PKGBUILD AUR `ttf-ms-fonts`; `EUupdate.EXE`, che porta Arial, Times, Trebuchet e Verdana aggiornati, con l'MD5 pubblicato da SourceForge.
+> - I file `.exe` non vengono eseguiti: sono archivi da cui `cabextract` estrae i font.
+> - dnf5 avvisa `skipped OpenPGP checks` perché i pacchetti costruiti in locale non sono firmati: l'integrità è garantita dai controlli dei passi 2 e 3.
+> - Lo spec di RPM Fusion usa ancora le macro font obsolete (`%_font_pkg`): gli avvisi di `rpmbuild` finiscono in un log, mostrato solo se la costruzione fallisce. Fallirà quando Fedora toglierà quelle macro.
+
+</details>
+
+<details open>
+<summary>Calibri e Cambria</summary>
+
+> I font "ClearType" di Office non fanno parte dei core fonts. Lo script installa `google-carlito-fonts` e `google-crosextra-caladea-fonts`, metricamente compatibili: `fc-match Calibri` → Carlito. I documenti mantengono quindi la stessa impaginazione.
+
+</details>
+
+<details open>
+<summary>Dove finiscono e come si rimuovono</summary>
+
+> I font Microsoft vanno in `/usr/share/fonts/ms-core`, visibili anche alle app Flatpak come OnlyOffice. Sono RPM normali: si rimuovono con `sudo dnf remove 'ms-core-*'`.
+
+</details>
+
+<sub>*[ritorna ad inizio sezione](#s16-0-2-dettagli)*</sub>
+
+</dd></dl>
+</details>
 
 <a id="s16-1"></a>
 
@@ -2240,7 +2418,14 @@ OnlyOffice Desktop Editors, Flatpak da Flathub (`org.onlyoffice.desktopeditors`)
 sudo bash scripts/16-apps--vscode.sh
 ```
 
-Pacchetto `code` dal repo ufficiale Microsoft, nativo e non Flatpak: la sandbox ostacolerebbe terminale integrato, toolchain e debugger. Per Remote-SSH c'è in più la versione in sandbox della [§16.5](#s16-5). Lo script importa la chiave Microsoft solo se l'impronta coincide con quella fissata nello script, poi scrive `/etc/yum.repos.d/vscode.repo` con `gpgcheck=1` legato a quella chiave. Da lì VS Code si aggiorna con `dnf`, insieme al sistema.
+Pacchetto `code` dal repo ufficiale Microsoft: si aggiorna con `dnf`, insieme al sistema. È nativo e non Flatpak perché la sandbox ostacolerebbe terminale integrato, toolchain e debugger; per Remote-SSH c'è in più la versione in sandbox della [§16.5](#s16-5).
+
+<details>
+<summary>Come viene verificata la chiave</summary>
+
+> Lo script importa la chiave Microsoft solo se l'impronta coincide con quella fissata nello script, poi scrive `/etc/yum.repos.d/vscode.repo` con `gpgcheck=1` legato a quella chiave.
+
+</details>
 
 <a id="s16-3"></a>
 
@@ -2266,18 +2451,53 @@ Nessuno script: il client non ha un repository. Si scarica l'archivio da [teamsp
 sudo bash scripts/16-apps--codecaged.sh
 ```
 
-[Code Caged](https://github.com/davidedg/codecaged) è il VS Code ufficiale Microsoft in un Flatpak con permessi minimi e fissi (`io.github.davidedg.CodeCaged`): rete, Wayland e GPU, nient'altro. Niente home, X11, audio, agent SSH/GPG, portachiavi KWallet né comandi sull'host. Serve a contenere un'estensione compromessa quando si lavora con Remote-SSH: le estensioni "UI" girano comunque in locale, e con il VS Code nativo della [§16.2](#s16-2) avrebbero tutti i diritti dell'utente. Le due installazioni convivono, con dati separati: quello nativo per lo sviluppo locale, Code Caged per le macchine remote.
+[Code Caged](https://github.com/davidedg/codecaged) è il VS Code ufficiale Microsoft in un Flatpak con permessi minimi (`io.github.davidedg.CodeCaged`). Usalo per le **macchine remote** (Remote-SSH), e quello nativo della [§16.2](#s16-2) per lo sviluppo locale: convivono, con dati separati.
 
-Il Flatpak non contiene VS Code: è un `extra-data` che Flatpak scarica da Microsoft all'installazione e verifica con lo SHA-256 del manifest. Lo script attiva Flathub ([§16.0.1](#s16-0-1)), da cui arriva il runtime `org.freedesktop.Sdk`, e aggiunge il remote `codecaged` solo se l'impronta della chiave incorporata nel `.flatpakrepo` coincide con quella fissata nello script (`18E6 0CA9 D582 188F 8254 614D 7907 58E0 B15C FDFD`, la stessa del README del progetto). Da lì si aggiorna con `flatpak update` o Discover, e i permessi restano quelli del manifest.
+Lo script gli affida anche i link `vscode://` (accesso a GitHub, "Open in VS Code"). Per lasciarli al VS Code nativo: `sudo CODECAGED_URL_HANDLER=no bash scripts/16-apps--codecaged.sh`.
 
-Lo script affida a Code Caged anche i link `vscode://` (accesso a GitHub, "Open in VS Code") dell'utente, in `~/.config/mimeapps.list`: la voce vale anche se il VS Code nativo della [§16.2](#s16-2) è installato, prima o dopo. Per lasciarli al nativo: `sudo CODECAGED_URL_HANDLER=no bash scripts/16-apps--codecaged.sh`, e se la voce c'è già, `xdg-mime default code-url-handler.desktop x-scheme-handler/vscode` da utente.
+<details id="s16-5-dettagli">
+<summary><b>Dettagli</b>: a cosa serve la sandbox, da dove arriva, link <code>vscode://</code>, cose da sapere</summary>
+<dl><dd>
 
-Cose da sapere:
+<details open>
+<summary>A cosa serve la sandbox</summary>
 
-- SSH usa solo chiavi e config in `~/.var/app/io.github.davidedg.CodeCaged/.ssh/`: conviene una chiave dedicata agli host di sviluppo.
-- I token (es. accesso a GitHub) sono salvati nella cartella dati dell'app (`--password-store=basic`), non in KWallet.
-- Il terminale integrato è una shell **dentro** la sandbox, non quella dell'host; con Remote-SSH i terminali si aprono sull'host remoto come al solito.
-- I file fuori dalla sandbox si aprono uno alla volta dal selettore file (portale documenti).
+> I permessi sono fissi: rete, Wayland e GPU, nient'altro. Niente home, X11, audio, agent SSH/GPG, portachiavi KWallet né comandi sull'host.
+>
+> Serve a contenere un'estensione compromessa quando si lavora con Remote-SSH: le estensioni "UI" girano comunque in locale, e con il VS Code nativo avrebbero tutti i diritti dell'utente.
+
+</details>
+
+<details open>
+<summary>Da dove arriva</summary>
+
+> Il Flatpak non contiene VS Code: è un `extra-data` che Flatpak scarica da Microsoft all'installazione e verifica con lo SHA-256 del manifest.
+>
+> Lo script attiva Flathub ([§16.0.1](#s16-0-1)), da cui arriva il runtime `org.freedesktop.Sdk`, e aggiunge il remote `codecaged` solo se l'impronta della chiave incorporata nel `.flatpakrepo` coincide con quella fissata nello script (`18E6 0CA9 D582 188F 8254 614D 7907 58E0 B15C FDFD`, la stessa del README del progetto). Da lì si aggiorna con `flatpak update` o Discover, e i permessi restano quelli del manifest.
+
+</details>
+
+<details open>
+<summary>Link <code>vscode://</code></summary>
+
+> Lo script scrive la voce in `~/.config/mimeapps.list` dell'utente: vale anche se il VS Code nativo è installato, prima o dopo. Se la voce c'è già e vuoi tornare al nativo, da utente: `xdg-mime default code-url-handler.desktop x-scheme-handler/vscode`.
+
+</details>
+
+<details open>
+<summary>Cose da sapere</summary>
+
+> - SSH usa solo chiavi e config in `~/.var/app/io.github.davidedg.CodeCaged/.ssh/`: conviene una chiave dedicata agli host di sviluppo.
+> - I token (es. accesso a GitHub) sono salvati nella cartella dati dell'app (`--password-store=basic`), non in KWallet.
+> - Il terminale integrato è una shell **dentro** la sandbox, non quella dell'host; con Remote-SSH i terminali si aprono sull'host remoto come al solito.
+> - I file fuori dalla sandbox si aprono uno alla volta dal selettore file (portale documenti).
+
+</details>
+
+<sub>*[ritorna ad inizio sezione](#s16-5-dettagli)*</sub>
+
+</dd></dl>
+</details>
 
 <a id="s16-6"></a>
 
@@ -2287,17 +2507,24 @@ Cose da sapere:
 sudo bash scripts/16-apps--discord.sh
 ```
 
-Client ufficiale di Discord in Flatpak da Flathub (`com.discordapp.Discord`). Affianca Ferdium ([§16.3](#s16-3)), che mostra la versione web: il client serve per chiamate vocali e condivisione dello schermo. RPM Fusion avrebbe il pacchetto nativo `discord`, ma qui RPM Fusion non si usa ([§6](#s6)).
+Client ufficiale di Discord in Flatpak da Flathub (`com.discordapp.Discord`), per chiamate vocali e condivisione dello schermo. Affianca Ferdium ([§16.3](#s16-3)), che mostra la versione web. RPM Fusion avrebbe il pacchetto nativo `discord`, ma qui RPM Fusion non si usa ([§6](#s6)).
 
-**Rich Presence.** Nella sandbox Discord non vede i processi del sistema: il rilevamento automatico dei giochi in corso (*Game Activity*) non funziona, e non c'è rimedio. Funziona invece la Rich Presence, in cui è il gioco o il programma a dire a Discord cosa sta facendo, attraverso il socket `discord-ipc-0`. Il Flatpak lo crea in `$XDG_RUNTIME_DIR/app/com.discordapp.Discord/`, mentre i programmi nativi lo cercano direttamente in `$XDG_RUNTIME_DIR` (`/run/user/<uid>`): serve un collegamento, che systemd-tmpfiles ricrea a ogni login ([istruzioni del pacchetto Flathub](https://github.com/flathub/com.discordapp.Discord/wiki/Rich-Precense-(discord-rpc))). Da utente normale, senza `sudo`:
+<details>
+<summary>Rich Presence: mostrare su Discord il gioco in corso</summary>
 
-```bash
-mkdir -p ~/.config/user-tmpfiles.d
-echo 'L %t/discord-ipc-0 - - - - app/com.discordapp.Discord/discord-ipc-0' > ~/.config/user-tmpfiles.d/discord-rpc.conf
-systemctl --user enable --now systemd-tmpfiles-setup.service
-```
+> Nella sandbox Discord non vede i processi del sistema: il rilevamento automatico dei giochi in corso (*Game Activity*) non funziona, e non c'è rimedio. Funziona invece la Rich Presence, in cui è il gioco o il programma a dire a Discord cosa sta facendo, attraverso il socket `discord-ipc-0`.
+>
+> Il Flatpak lo crea in `$XDG_RUNTIME_DIR/app/com.discordapp.Discord/`, mentre i programmi nativi lo cercano direttamente in `$XDG_RUNTIME_DIR` (`/run/user/<uid>`): serve un collegamento, che systemd-tmpfiles ricrea a ogni login ([istruzioni del pacchetto Flathub](https://github.com/flathub/com.discordapp.Discord/wiki/Rich-Precense-(discord-rpc))). Da utente normale, senza `sudo`:
+>
+> ```bash
+> mkdir -p ~/.config/user-tmpfiles.d
+> echo 'L %t/discord-ipc-0 - - - - app/com.discordapp.Discord/discord-ipc-0' > ~/.config/user-tmpfiles.d/discord-rpc.conf
+> systemctl --user enable --now systemd-tmpfiles-setup.service
+> ```
+>
+> `%t` è `$XDG_RUNTIME_DIR`. Verifica, con Discord aperto: `ls -lL $XDG_RUNTIME_DIR/discord-ipc-0` deve mostrare un socket (`s` in testa ai permessi). Le altre app Flatpak non vedono il collegamento: devono prevederlo i loro manutentori.
 
-`%t` è `$XDG_RUNTIME_DIR`. Verifica, con Discord aperto: `ls -lL $XDG_RUNTIME_DIR/discord-ipc-0` deve mostrare un socket (`s` in testa ai permessi). Le altre app Flatpak non vedono il collegamento: devono prevederlo i loro manutentori.
+</details>
 
 <a id="s16-7"></a>
 
@@ -2323,17 +2550,54 @@ Flatpak da Flathub (`io.github.flattool.Warehouse`): gestisce le app Flatpak ins
 
 ### 16.9 Gear Lever&nbsp;[↑](#indice)
 
+Integra gli AppImage nel menu delle applicazioni e li aggiorna. Va installato **dopo [§2.5](#s2-5)**, con `~/AppImages` ancora vuota: lo script lo controlla e, se manca, lo segnala.
+
 ```bash
 sudo bash scripts/16-apps--gearlever.sh
 ```
 
-Flatpak da Flathub (`it.mijorus.gearlever`): integra gli AppImage nel menu delle applicazioni (voce `.desktop` e icona) e li aggiorna dalla loro sorgente (release GitHub/GitLab, URL fisso), su richiesta e non in automatico. Trascinato un AppImage nella finestra, Gear Lever lo **sposta** in `~/AppImages` (cartella predefinita, si cambia nelle preferenze). Ha accesso in lettura e scrittura a tutto il filesystem (`--filesystem=host:rw`): è un gestore di file eseguibili, la sandbox qui non contiene nulla.
+Trascina un AppImage nella finestra: Gear Lever lo **sposta** in `~/AppImages` e crea la voce di menu. Gli aggiornamenti si lanciano da Gear Lever, su richiesta.
 
-Lo script installa anche `fuse-libs` dai repo Fedora: gli AppImage partono sull'host, fuori dalla sandbox di Gear Lever, e quelli costruiti con il runtime classico montano la propria immagine con `libfuse.so.2`, che Fedora KDE non installa (i più recenti, con runtime statico, non ne hanno bisogno).
+<details id="s16-9-dettagli">
+<summary><b>Dettagli</b>: come lavora Gear Lever, <code>fuse-libs</code>, dove stanno i dati, AppImage da conservare</summary>
+<dl><dd>
 
-**Dove stanno i dati.** Un AppImage non è in sandbox: è un programma nativo impacchettato in un solo file, e scrive configurazione, dati e cache nei percorsi XDG della home come un programma installato con `dnf` (`~/.config/<app>`, `~/.local/share/<app>`, `~/.cache/<app>`). Fa eccezione solo chi crea accanto al file una cartella `<nome>.AppImage.home` o `<nome>.AppImage.config` (modalità portatile, `--appimage-portable-home`): da quel momento i dati vanno lì, cioè in `~/AppImages`, fuori da snapshot e backup come il resto di quella cartella; meglio non usarla. Negli altri casi i dati stanno in `home`, inclusi in snapshot ([§9](#s9)) e backup ([§15](#s15)) come quelli di ogni altro programma.
+<details open>
+<summary>Come lavora Gear Lever</summary>
 
-`~/AppImages` invece è il subvolume `appimages` ([§1.4](#s1-4)), fuori da snapshot e backup: va creato con [§2.5](#s2-5) **prima** di installare Gear Lever, con la cartella ancora vuota (lo script lo controlla e, se manca, lo segnala). Gli AppImage si riscaricano dalla loro sorgente; uno che ti preme conservare anche se l'autore lo ritira, copialo a parte in una cartella inclusa nei backup.
+> Flatpak da Flathub (`it.mijorus.gearlever`): crea voce `.desktop` e icona, e aggiorna gli AppImage dalla loro sorgente (release GitHub/GitLab, URL fisso). `~/AppImages` è la cartella predefinita e si cambia nelle preferenze.
+>
+> Ha accesso in lettura e scrittura a tutto il filesystem (`--filesystem=host:rw`): è un gestore di file eseguibili, la sandbox qui non contiene nulla.
+
+</details>
+
+<details open>
+<summary><code>fuse-libs</code></summary>
+
+> Lo script lo installa dai repo Fedora: gli AppImage partono sull'host, fuori dalla sandbox di Gear Lever, e quelli costruiti con il runtime classico montano la propria immagine con `libfuse.so.2`, che Fedora KDE non installa. I più recenti, con runtime statico, non ne hanno bisogno.
+
+</details>
+
+<details open>
+<summary>Dove stanno i dati</summary>
+
+> Un AppImage non è in sandbox: è un programma nativo in un solo file, e scrive configurazione, dati e cache nella home come un programma installato con `dnf` (`~/.config/<app>`, `~/.local/share/<app>`, `~/.cache/<app>`). Sono quindi inclusi in snapshot ([§9](#s9)) e backup ([§15](#s15)).
+>
+> Fa eccezione solo chi crea accanto al file una cartella `<nome>.AppImage.home` o `<nome>.AppImage.config` (modalità portatile, `--appimage-portable-home`): da quel momento i dati vanno in `~/AppImages`, fuori da snapshot e backup. Meglio non usarla.
+
+</details>
+
+<details open>
+<summary>AppImage da conservare</summary>
+
+> `~/AppImages` è il subvolume `appimages` ([§1.4](#s1-4)), fuori da snapshot e backup: gli AppImage si riscaricano dalla loro sorgente. Uno che ti preme conservare anche se l'autore lo ritira, copialo a parte in una cartella inclusa nei backup.
+
+</details>
+
+<sub>*[ritorna ad inizio sezione](#s16-9-dettagli)*</sub>
+
+</dd></dl>
+</details>
 
 Script: [`scripts/16-apps--*.sh`](scripts/) (uno per programma, vedi tabella)
 
@@ -2343,25 +2607,71 @@ Script: [`scripts/16-apps--*.sh`](scripts/) (uno per programma, vedi tabella)
 
 ## 17. KDE: Servizi di Sessione&nbsp;[↑](#indice)
 
-Il gruppo `kde-desktop` di Fedora installa e avvia al login alcuni servizi che qui non servono. Lo script ne spegne due (ogni voce si sceglie con una variabile) e tiene Filelight fuori dalle snapshot:
+Fedora KDE avvia al login alcuni servizi che qui non servono. Lo script ne spegne due e tiene Filelight fuori dagli snapshot:
 
 ```bash
 sudo bash scripts/17-kde-session.sh
 ```
 
-| Voce | Default | Cosa fa lo script | Variabile |
-|---|---|---|---|
-| **Promemoria del calendario e Akonadi** | spenti | `kalendarac` (pacchetto `akonadi-calendar`) parte al login e avvia Akonadi, il motore dati di KMail, Kontact e KOrganizer, con un suo database MariaDB e una decina di agenti di posta: circa 370 MiB di memoria e 18 processi, anche senza usare quei programmi. Lo script scrive `Autostart=false` in `~/.config/kalendaracrc`, la condizione di avvio di kalendarac. Akonadi resta installato e parte solo aprendo uno dei programmi PIM. | `KDE_PIM=on` lo riattiva |
-| **KDE Connect** | rimosso | Collega il telefono al PC (notifiche, appunti, file, telecomando). Senza l'app sul telefono non fa nulla. Non basta toglierlo dall'autostart: il demone lo attiva D-Bus al login. Lo script rimuove `kde-connect` e `kdeconnectd` (con le dipendenze rimaste senza uso, circa 10 MiB); si riprende con `sudo dnf install kde-connect`. | `KDE_CONNECT=keep` lo lascia |
-| **Snapshot in Filelight** | escluse | Filelight (analisi dello spazio su disco) entrerebbe in `/.snapshots` e `/home/.snapshots` ([§9](#s9)), contando più volte gli stessi file: sono subvolumi annidati non montati, e l'opzione "non attraversare i filesystem" salta solo i punti di mount. Lo script li aggiunge all'elenco "Non analizzare queste cartelle" (`skipList` nel gruppo `filelight_part` di `~/.config/filelightrc`), sia per l'utente sia per root, tenendo i percorsi già presenti. | — |
+| Voce | Cosa fa lo script | Per lasciarla com'è |
+|---|---|---|
+| **Promemoria del calendario e Akonadi** (KMail, Kontact, KOrganizer) | non partono più al login; Akonadi parte solo aprendo uno di quei programmi | `KDE_PIM=on` |
+| **KDE Connect** (telefono collegato al PC) | rimosso | `KDE_CONNECT=keep` |
+| **Snapshot in Filelight** | esclusi dall'analisi dello spazio | — |
 
-Le impostazioni valgono dal prossimo login. Restano accesi, per scelta: il notificatore di Discover (aggiornamenti), abrt-applet (segnalazione dei crash di Fedora), DrKonqi (quelli di KDE) e Baloo (ricerca dei file in Dolphin e KRunner).
+Le variabili vanno prima di `bash`, per esempio `sudo KDE_CONNECT=keep bash scripts/17-kde-session.sh`. Le impostazioni valgono dal prossimo login.
 
-Non serve modificare:
+<details id="s17-dettagli">
+<summary><b>Dettagli</b>: Akonadi, KDE Connect, Filelight, cosa resta acceso, cosa non serve modificare</summary>
+<dl><dd>
 
-- **Baloo** su Fedora 45 non indicizza tutta la home ma solo `Documents`, `Pictures`, `Videos` e `Music` (`balooctl6 config list includeFolders`): `~/Games` ([§1.4](#s1-4)) e i download restano già fuori, senza esclusioni da aggiungere. Per cambiare le cartelle: Impostazioni di sistema → Ricerca → Ricerca file.
-- **localsearch** (l'indicizzatore di GNOME) è installato come dipendenza debole di GTK 3, ma in Plasma non parte: la sua voce di autostart ha `X-systemd-skip=true`.
-- **Plugin `gamecontroller` di KWin**: trasformerebbe il controller in tastiera e mouse sul desktop (A = Invio, levette = puntatore), ma è spento di default (`EnabledByDefault: false`).
+<details open>
+<summary>Promemoria del calendario e Akonadi</summary>
+
+> `kalendarac` (pacchetto `akonadi-calendar`) parte al login e avvia Akonadi, il motore dati di KMail, Kontact e KOrganizer, con un suo database MariaDB e una decina di agenti di posta: circa 370 MiB di memoria e 18 processi, anche senza usare quei programmi.
+>
+> Lo script scrive `Autostart=false` in `~/.config/kalendaracrc`, la condizione di avvio di kalendarac. Akonadi resta installato. Rilanciato con `KDE_PIM=on`, lo script lo riattiva.
+
+</details>
+
+<details open>
+<summary>KDE Connect</summary>
+
+> Collega il telefono al PC (notifiche, appunti, file, telecomando): senza l'app sul telefono non fa nulla. Non basta toglierlo dall'autostart, perché il demone lo attiva D-Bus al login.
+>
+> Lo script rimuove `kde-connect` e `kdeconnectd`, con le dipendenze rimaste senza uso (circa 10 MiB). Si riprende con `sudo dnf install kde-connect`.
+
+</details>
+
+<details open>
+<summary>Snapshot in Filelight</summary>
+
+> Filelight (analisi dello spazio su disco) entrerebbe in `/.snapshots` e `/home/.snapshots` ([§9](#s9)), contando più volte gli stessi file: sono subvolumi annidati non montati, e l'opzione "non attraversare i filesystem" salta solo i punti di mount.
+>
+> Lo script li aggiunge all'elenco "Non analizzare queste cartelle" (`skipList` nel gruppo `filelight_part` di `~/.config/filelightrc`), sia per l'utente sia per root, tenendo i percorsi già presenti.
+
+</details>
+
+<details open>
+<summary>Cosa resta acceso, per scelta</summary>
+
+> Il notificatore di Discover (aggiornamenti), abrt-applet (segnalazione dei crash di Fedora), DrKonqi (quelli di KDE) e Baloo (ricerca dei file in Dolphin e KRunner).
+
+</details>
+
+<details open>
+<summary>Cosa non serve modificare</summary>
+
+> - **Baloo** su Fedora 45 non indicizza tutta la home ma solo `Documents`, `Pictures`, `Videos` e `Music` (`balooctl6 config list includeFolders`): `~/Games` ([§1.4](#s1-4)) e i download restano già fuori. Per cambiare le cartelle: Impostazioni di sistema → Ricerca → Ricerca file.
+> - **localsearch** (l'indicizzatore di GNOME) è installato come dipendenza debole di GTK 3, ma in Plasma non parte: la sua voce di autostart ha `X-systemd-skip=true`.
+> - **Plugin `gamecontroller` di KWin**: trasformerebbe il controller in tastiera e mouse sul desktop (A = Invio, levette = puntatore), ma è spento di default (`EnabledByDefault: false`).
+
+</details>
+
+<sub>*[ritorna ad inizio sezione](#s17-dettagli)*</sub>
+
+</dd></dl>
+</details>
 
 Script: [`scripts/17-kde-session.sh`](scripts/17-kde-session.sh)
 
