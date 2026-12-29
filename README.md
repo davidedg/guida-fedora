@@ -1929,7 +1929,7 @@ Script: [`scripts/11-cachyos-kernel.sh`](scripts/11-cachyos-kernel.sh)
 
 ### 12.1 Profilo ICC e gaming fullscreen&nbsp;[↑](#indice)
 
-Il profilo ICC del monitor si imposta in System Settings → Display → Color Profile e sul desktop funziona normalmente. Per tenerlo attivo anche nei **giochi fullscreen** senza perdere prestazioni serve Plasma 6.7 o successivo: controlla con `plasmashell --version` e, se serve, aggiorna.
+Il profilo ICC del monitor si imposta in System Settings → Display → Color Profile e sul desktop funziona normalmente. Nei **giochi fullscreen** può costare prestazioni: Plasma 6.7 o successivo riduce molto il problema, su driver e hardware compatibili. Controlla con `plasmashell --version` e, se serve, aggiorna.
 
 <details>
 <summary>Perché conta la versione di Plasma</summary>
@@ -2367,7 +2367,7 @@ Per saltare i font Microsoft: `sudo MS_FONTS=no bash scripts/16-apps--0-2-fonts.
 > 2. Ne verifica la firma con la chiave RPM Fusion presa dal pacchetto Fedora `distribution-gpg-keys`, usando un portachiavi temporaneo: la chiave non entra nel portachiavi di sistema.
 > 3. Ne estrae lo spec `ms-core-fonts` e le configurazioni fontconfig, poi scarica i font originali da SourceForge e ne verifica gli SHA-256.
 > 4. Costruisce con `rpmbuild`, da utente normale, 12 veri RPM `ms-core-*-fonts` e li installa. `lpf` e `lpf-mscore-fonts` non vengono installati.
-> 5. Alla fine, anche se si è fermato con un errore, rimuove gli strumenti di costruzione che ha installato lui (`rpm-build`, `cabextract`, `cpio`, `distribution-gpg-keys`, `fonts-rpm-macros`), non quelli già presenti né quelli richiesti nel frattempo da un altro pacchetto (lutris richiede `cabextract`). Le dipendenze dei font (`fontconfig`, `xorg-x11-font-utils`) le porta dnf e restano.
+> 5. Alla fine, anche se si è fermato con un errore, rimuove gli strumenti di costruzione che ha installato lui (`rpm-build`, `cabextract`, `cpio`, `distribution-gpg-keys`, `fonts-rpm-macros`), non quelli già presenti. Se anche uno solo è richiesto nel frattempo da un altro pacchetto (lutris richiede `cabextract`), li lascia tutti installati. Le dipendenze dei font (`fontconfig`, `xorg-x11-font-utils`) le porta dnf e restano.
 
 </details>
 
@@ -3155,9 +3155,9 @@ Lo script legge e basta, non modifica nulla. Per ogni controllo stampa una riga:
 > | GPU | `nvidia-smi` | driver e RTX 5080 rilevati |
 > | Modulo NVIDIA | `dkms status`, `modinfo -k <kernel> -F license nvidia`, `modinfo -k <kernel> -F signer nvidia` | `Dual MIT/GPL` e signer = CN della chiave personale per il kernel in esecuzione e per quello del prossimo avvio (`grubby --default-kernel`), che deve esserci **prima** di riavviare ([§10](#s10)) |
 > | Driver caricato | `cat /sys/module/nvidia/version`, `modinfo -F version nvidia` | stessa versione; se diversa, il driver è stato aggiornato e manca il riavvio |
-> | Sospensione NVIDIA | `grep -E 'PreserveVideo\|TemporaryFile' /proc/driver/nvidia/params`, `df -h /var/tmp` | `PreserveVideoMemoryAllocations: 1`, `TemporaryFilePath: "/var/tmp"`, almeno 17 GB liberi ([§10](#s10)) |
+> | Sospensione NVIDIA | `grep -E 'PreserveVideo\|TemporaryFile' /proc/driver/nvidia/params`, `df -h /var/tmp` | `PreserveVideoMemoryAllocations: 1`, `TemporaryFilePath: "/var/tmp"`, almeno 17 GB liberi ([dettagli della §10](#s10-dettagli)) |
 > | VA-API | `rpm -q libva-nvidia-driver`, `vainfo` | pacchetto installato, `VA-API NVDEC driver` con l'elenco dei profili ([§10](#s10)) |
-> | Riga di comando | `cat /proc/cmdline` | contiene `rd.driver.blacklist=nouveau`, nessun `nomodeset` ([§10](#s10)) |
+> | Riga di comando | `cat /proc/cmdline` | contiene `rd.driver.blacklist=nouveau`, nessun `nomodeset` ([dettagli della §10](#s10-dettagli)) |
 > | Flathub | `flatpak remotes` | `flathub` presente, non `disabled` ([§16.0.1](#s16-0-1)) |
 > | Font | `fc-match 'Times New Roman'`, `fc-match Calibri` | `Times.ttf`, `Carlito` ([§16.0.2](#s16-0-2)) |
 > | Kernel | `uname -r`, `grubby --default-kernel` | kernel CachyOS attivo (o stock in fallback); predefinito l'ultimo CachyOS installato, con [§11.B](#s11-b) l'ultimo che contiene `platform` ([§11](#s11)) |
