@@ -1198,13 +1198,13 @@ for s in scripts/13-devices--*.sh; do sudo bash "$s"; done
 
 | § | Periferica | Tool | Script |
 |---|---|---|---|
-| 13.1 | Tastiera Corsair K95 RGB Platinum | ckb-next-ddg | [`13-devices--ckbnextddg.sh`](scripts/13-devices--ckbnextddg.sh) |
-| 13.2 | Corsair: AIO, pompa, ventole, LED | OpenLinkHub | [`13-devices--openlinkhub.sh`](scripts/13-devices--openlinkhub.sh) |
-| 13.3 | Mouse MX Master 3S e webcam C920 | OpenLogi | [`13-devices--openlogi.sh`](scripts/13-devices--openlogi.sh) |
-| 13.4 | Cuffie Arctis Nova Pro Wireless | Arctis Sound Manager | [`13-devices--arctissoundmanager.sh`](scripts/13-devices--arctissoundmanager.sh) |
-| 13.5 | Controller Xbox (cablato) | driver kernel `xpad` | nessuno: è già nel sistema |
-| 13.6 | Stampante/Scanner HP OfficeJet 6500A | HPLIP | [`13-devices--hplip.sh`](scripts/13-devices--hplip.sh) |
-| 13.7 | UPS CyberPower | NUT | [`13-devices--nut.sh`](scripts/13-devices--nut.sh) |
+| [13.1](#s13-1) | Tastiera Corsair K95 RGB Platinum | ckb-next-ddg | [`13-devices--ckbnextddg.sh`](scripts/13-devices--ckbnextddg.sh) |
+| [13.2](#s13-2) | Corsair: AIO, pompa, ventole, LED | OpenLinkHub | [`13-devices--openlinkhub.sh`](scripts/13-devices--openlinkhub.sh) |
+| [13.3](#s13-3) | Mouse MX Master 3S e webcam C920 | OpenLogi | [`13-devices--openlogi.sh`](scripts/13-devices--openlogi.sh) |
+| [13.4](#s13-4) | Cuffie Arctis Nova Pro Wireless | Arctis Sound Manager | [`13-devices--arctissoundmanager.sh`](scripts/13-devices--arctissoundmanager.sh) |
+| [13.5](#s13-5) | Controller Xbox (cablato) | driver kernel `xpad` | nessuno: è già nel sistema |
+| [13.6](#s13-6) | Stampante/Scanner HP OfficeJet 6500A | HPLIP | [`13-devices--hplip.sh`](scripts/13-devices--hplip.sh) |
+| [13.7](#s13-7) | UPS CyberPower | NUT | [`13-devices--nut.sh`](scripts/13-devices--nut.sh) |
 
 <a id="s13-1"></a>
 
@@ -1358,9 +1358,9 @@ for s in scripts/15-backup--*.sh; do sudo bash "$s"; done
 
 | § | Strumento | Uso | Script |
 |---|---|---|---|
-| 15.1 | Veeam Agent for Linux (variante `nosnap`) | Backup immagine, `nosnap` perché Veeam non supporta nativamente gli snapshot Btrfs | [`15-backup--veeam.sh`](scripts/15-backup--veeam.sh) |
-| 15.2 | restic / Backrest | Backup incrementale cifrato, granulare, con interfaccia web (Backrest) | [`15-backup--restic.sh`](scripts/15-backup--restic.sh) |
-| 15.3 | MEGA / OneDrive / GDrive / Dropbox | Sync dei soli file più importanti (documenti, non l'intero sistema) | nessuno: istruzioni sotto |
+| [15.1](#s15-1) | Veeam Agent for Linux (variante `nosnap`) | Backup immagine, `nosnap` perché Veeam non supporta nativamente gli snapshot Btrfs | [`15-backup--veeam.sh`](scripts/15-backup--veeam.sh) |
+| [15.2](#s15-2) | restic / Backrest | Backup incrementale cifrato, granulare, con interfaccia web (Backrest) | [`15-backup--restic.sh`](scripts/15-backup--restic.sh) |
+| [15.3](#s15-3) | MEGA / OneDrive / GDrive / Dropbox | Sync dei soli file più importanti (documenti, non l'intero sistema) | nessuno: istruzioni sotto |
 
 **Escludi sempre** i subvolumi della home ([§1.4](#s1-4): `~/Games`, `~/.local/share/Steam/steamapps`, `~/.cache/nvidia`, `~/AppImages` e ogni altra voce di `configs/btrfs/home-subvolumes.conf`) da qualunque job di backup — verifica in particolare Veeam e restic, che lavorano per percorso e non rispettano automaticamente i confini dei subvolumi Btrfs come fa Snapper. Gli script stampano l'elenco dei percorsi da escludere, di tutti gli utenti (le righe di `/etc/fstab` che montano `users/<utente>/<nome>`). Escludi anche le cache dei Flatpak, `~/.var/app/*/cache`: dentro ci sono le cache shader dei launcher Flatpak (Heroic, Bottles, Faugus), che si ricreano da sole. Se hai creato lo swap su disco ([§2.4](#s2-4)), escludi anche `/var/swap`.
 
@@ -1413,17 +1413,17 @@ for s in scripts/16-apps--*.sh; do sudo bash "$s"; done
 
 | § | Programma | Metodo | Script |
 |---|---|---|---|
-| 16.0.1 | Flathub | Remote Flatpak di sistema | [`16-apps--0-1-flathub.sh`](scripts/16-apps--0-1-flathub.sh) |
-| 16.0.2 | Font: Carlito, Caladea, core fonts Microsoft | Pacchetti Fedora + RPM costruiti in locale | [`16-apps--0-2-fonts.sh`](scripts/16-apps--0-2-fonts.sh) |
-| 16.1 | OnlyOffice | Flatpak | [`16-apps--onlyoffice.sh`](scripts/16-apps--onlyoffice.sh) |
-| 16.2 | Visual Studio Code | Repo ufficiale Microsoft | [`16-apps--vscode.sh`](scripts/16-apps--vscode.sh) |
-| 16.3 | Ferdium (Discord/WhatsApp/Telegram) | Flatpak | [`16-apps--ferdium.sh`](scripts/16-apps--ferdium.sh) |
-| 16.4 | TeamSpeak | Archivio autonomo da teamspeak.com | nessuno: istruzioni sotto |
-| 16.5 | Code Caged (VS Code in sandbox) | Flatpak dal remote del progetto | [`16-apps--codecaged.sh`](scripts/16-apps--codecaged.sh) |
-| 16.6 | Discord | Flatpak | [`16-apps--discord.sh`](scripts/16-apps--discord.sh) |
-| 16.7 | Flatseal (permessi dei Flatpak) | Flatpak | [`16-apps--flatseal.sh`](scripts/16-apps--flatseal.sh) |
-| 16.8 | Warehouse (gestione dei Flatpak) | Flatpak | [`16-apps--warehouse.sh`](scripts/16-apps--warehouse.sh) |
-| 16.9 | Gear Lever (gestione degli AppImage) | Flatpak + `fuse-libs` Fedora | [`16-apps--gearlever.sh`](scripts/16-apps--gearlever.sh) |
+| [16.0.1](#s16-0-1) | Flathub | Remote Flatpak di sistema | [`16-apps--0-1-flathub.sh`](scripts/16-apps--0-1-flathub.sh) |
+| [16.0.2](#s16-0-2) | Font: Carlito, Caladea, core fonts Microsoft | Pacchetti Fedora + RPM costruiti in locale | [`16-apps--0-2-fonts.sh`](scripts/16-apps--0-2-fonts.sh) |
+| [16.1](#s16-1) | OnlyOffice | Flatpak | [`16-apps--onlyoffice.sh`](scripts/16-apps--onlyoffice.sh) |
+| [16.2](#s16-2) | Visual Studio Code | Repo ufficiale Microsoft | [`16-apps--vscode.sh`](scripts/16-apps--vscode.sh) |
+| [16.3](#s16-3) | Ferdium (Discord/WhatsApp/Telegram) | Flatpak | [`16-apps--ferdium.sh`](scripts/16-apps--ferdium.sh) |
+| [16.4](#s16-4) | TeamSpeak | Archivio autonomo da teamspeak.com | nessuno: istruzioni sotto |
+| [16.5](#s16-5) | Code Caged (VS Code in sandbox) | Flatpak dal remote del progetto | [`16-apps--codecaged.sh`](scripts/16-apps--codecaged.sh) |
+| [16.6](#s16-6) | Discord | Flatpak | [`16-apps--discord.sh`](scripts/16-apps--discord.sh) |
+| [16.7](#s16-7) | Flatseal (permessi dei Flatpak) | Flatpak | [`16-apps--flatseal.sh`](scripts/16-apps--flatseal.sh) |
+| [16.8](#s16-8) | Warehouse (gestione dei Flatpak) | Flatpak | [`16-apps--warehouse.sh`](scripts/16-apps--warehouse.sh) |
+| [16.9](#s16-9) | Gear Lever (gestione degli AppImage) | Flatpak + `fuse-libs` Fedora | [`16-apps--gearlever.sh`](scripts/16-apps--gearlever.sh) |
 
 Yakuake, Kate e KeePassXC sono nel software di base ([§5](#s5)).
 
@@ -1620,15 +1620,15 @@ for s in scripts/50-gaming--*.sh; do sudo bash "$s"; done
 
 | § | Programma | Metodo | Script |
 |---|---|---|---|
-| 50.0.1 | Steam, GameMode, MangoHud | Nativo da negativo17 | [`50-gaming--0-1-steam.sh`](scripts/50-gaming--0-1-steam.sh) |
-| 50.1 | Lutris | Nativo Fedora | [`50-gaming--lutris.sh`](scripts/50-gaming--lutris.sh) |
-| 50.2 | Heroic Games Launcher (Epic/GOG/Amazon) | Flatpak | [`50-gaming--heroic.sh`](scripts/50-gaming--heroic.sh) |
-| 50.3 | Bottles (prefissi Wine isolati) | Flatpak | [`50-gaming--bottles.sh`](scripts/50-gaming--bottles.sh) |
-| 50.4 | Faugus Launcher | Flatpak | [`50-gaming--faugus.sh`](scripts/50-gaming--faugus.sh) |
-| 50.5 | ProtonPlus | Flatpak | [`50-gaming--protonplus.sh`](scripts/50-gaming--protonplus.sh) |
-| 50.6 | Giocare: opzioni di lancio, Proton, HDR | Solo testo | — |
-| 50.7 | Ludusavi (backup dei salvataggi) | Flatpak | [`50-gaming--ludusavi.sh`](scripts/50-gaming--ludusavi.sh) |
-| 50.8 | Epic Games Launcher (nativo, anteprima) | AppImage di Epic con Gear Lever | [`50-gaming--epic.sh`](scripts/50-gaming--epic.sh) |
+| [50.0.1](#s50-0-1) | Steam, GameMode, MangoHud | Nativo da negativo17 | [`50-gaming--0-1-steam.sh`](scripts/50-gaming--0-1-steam.sh) |
+| [50.1](#s50-1) | Lutris | Nativo Fedora | [`50-gaming--lutris.sh`](scripts/50-gaming--lutris.sh) |
+| [50.2](#s50-2) | Heroic Games Launcher (Epic/GOG/Amazon) | Flatpak | [`50-gaming--heroic.sh`](scripts/50-gaming--heroic.sh) |
+| [50.3](#s50-3) | Bottles (prefissi Wine isolati) | Flatpak | [`50-gaming--bottles.sh`](scripts/50-gaming--bottles.sh) |
+| [50.4](#s50-4) | Faugus Launcher | Flatpak | [`50-gaming--faugus.sh`](scripts/50-gaming--faugus.sh) |
+| [50.5](#s50-5) | ProtonPlus | Flatpak | [`50-gaming--protonplus.sh`](scripts/50-gaming--protonplus.sh) |
+| [50.6](#s50-6) | Giocare: opzioni di lancio, Proton, HDR | Solo testo | — |
+| [50.7](#s50-7) | Ludusavi (backup dei salvataggi) | Flatpak | [`50-gaming--ludusavi.sh`](scripts/50-gaming--ludusavi.sh) |
+| [50.8](#s50-8) | Epic Games Launcher (nativo, anteprima) | AppImage di Epic con Gear Lever | [`50-gaming--epic.sh`](scripts/50-gaming--epic.sh) |
 
 Il kernel per i giochi con Easy Anti-Cheat v2 (Fortnite) è a parte, in [§51](#s51): non fa parte del ciclo qui sopra.
 
