@@ -1980,7 +1980,7 @@ Lo script chiede se attivare la funzione **sperimentale** per gestire i profili 
 <details>
 <summary>Profili hardware della tastiera</summary>
 
-> Lo script e il fork li chiamano "profili on-board". Rispondendo sì, lo script crea il drop-in `/etc/systemd/system/ckb-next-daemon.service.d/90-experimental.conf`, che avvia il demone con `--enable-experimental` ([README del fork](https://github.com/davidedg/ckb-next-ddg#k95-rgb-platinum-on-board-profiles-experimental)). I rischi li elenca lo script prima di chiedere: scrive nella memoria flash della tastiera.
+> Rispondendo sì, lo script crea il drop-in `/etc/systemd/system/ckb-next-daemon.service.d/90-experimental.conf`, che avvia il demone con `--enable-experimental` ([README del fork](https://github.com/davidedg/ckb-next-ddg#k95-rgb-platinum-on-board-profiles-experimental)). I rischi li elenca lo script prima di chiedere: scrive nella memoria flash della tastiera.
 >
 > Rilanciando lo script e rispondendo no, il drop-in viene tolto. Senza domanda: `sudo CKB_EXPERIMENTAL=yes bash scripts/13-devices--ckbnextddg.sh` (oppure `no`).
 
