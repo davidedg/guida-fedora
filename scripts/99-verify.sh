@@ -172,6 +172,10 @@ section "Sistema (§3)"
 inst="$(cat /proc/sys/fs/inotify/max_user_instances 2>/dev/null || echo 0)"
 [ "$inst" -ge 256 ] && ok "Istanze inotify per utente: $inst" \
   || fail "Istanze inotify per utente: $inst (attese almeno 256, sudo bash scripts/03-first-boot.sh)"
+# Nota e non errore: spegnerla a caldo per un debug è un uso previsto (§3.2).
+ptrace="$(cat /proc/sys/kernel/yama/ptrace_scope 2>/dev/null || echo 0)"
+[ "$ptrace" -ge 1 ] && ok "Protezione da ptrace attiva: ptrace_scope=$ptrace" \
+  || note "Protezione da ptrace spenta (sudo sysctl kernel.yama.ptrace_scope=1, §3.2)"
 
 section "Orologio (§1.1)"
 # Dual boot: Fedora e Windows leggono lo stesso orologio hardware, entrambi in UTC.

@@ -276,10 +276,11 @@ Script: [`scripts/02a-live-prepare-installer.sh`](scripts/02a-live-prepare-insta
 
 Prima lo script, poi l'aggiornamento completo, che ne beneficia già. Il riavvio finale serve anche a §10: il driver NVIDIA va installato con in esecuzione l'ultimo kernel installato.
 
-Lo script fa quattro cose:
+Lo script fa cinque cose:
 
 - **Download paralleli di DNF:** `max_parallel_downloads=10` (il default di dnf5 è 3), scritto in un file a parte, `/etc/dnf/libdnf5.conf.d/90-custom-settings.conf`, senza modificare `dnf.conf`. Gli altri ritocchi che si trovano spesso in giro restano ai valori predefiniti: `fastestmirror` sceglie il mirror misurando solo la latenza, e la metalink di Fedora li ordina già; `defaultyes` è una preferenza personale.
 - **Istanze inotify:** `fs.inotify.max_user_instances = 256` in `/etc/sysctl.d/90-fedora-guide.conf`. inotify è il meccanismo con cui un programma si fa avvisare quando cambiano file o cartelle: ogni programma apre una o più istanze, e il limite per utente è 128 (default del kernel, Fedora non lo cambia). VS Code con i suoi language server, Dolphin, Krusader, Baloo e Steam aperti insieme possono esaurirle: i programmi smettono di vedere le modifiche ai file o segnalano `too many open files`. Il numero di file seguiti (`max_user_watches`) è un altro limite, che il kernel scala già con la RAM. Verifica: `sysctl fs.inotify.max_user_instances`.
+- **Protezione da ptrace:** `kernel.yama.ptrace_scope = 1`, nello stesso file. Impedisce a un programma di leggere la memoria degli altri programmi dello stesso utente, per esempio quella del browser. Si spegne e si riaccende a caldo: vedi §3.2.
 - **Hostname statico:** plasma-setup chiede un hostname al primo avvio ma **non lo salva** (verificato su F45, novembre 2026). `/etc/hostname` resta vuoto e il nome in uso cambia nel corso dell'avvio: prima è `fedora`, il default di systemd, poi NetworkManager lo sostituisce con quello del DNS inverso (`from address lookup`). Nel test era `localhost-live.<dominio>`, perché il router ricordava il nome della sessione live. Non c'è quindi un nome affidabile da copiare: se l'hostname statico manca, lo script lo chiede. Per non farlo chiedere: `sudo NEW_HOSTNAME=<nome> bash scripts/03-first-boot.sh`. Verifica: `hostnamectl` deve mostrare lo stesso nome in *Static hostname* e *Transient hostname*.
 - **Residui della live:** rimuove `anaconda-live`, che serve solo a lanciare l'installer dalla sessione live e resta installato dopo l'installazione (con la sua unica dipendenza, `python3-dbus-next`).
 
@@ -303,6 +304,30 @@ Il valore è una somma di bit, uno per gruppo di tasti: 4 tastiera (R), 16 sync 
 Con il sistema bloccato, tenendo premuti Alt+SysRq, premere a un paio di secondi di distanza **R E I S U B**: riprende la tastiera dal server grafico, chiede a tutti i processi di chiudersi, poi li termina, scrive i dati sui dischi, rimonta i filesystem in sola lettura, riavvia. Prima di arrivare al riavvio si può provare **Alt+SysRq+F**: chiama l'OOM killer, che termina il processo che occupa più memoria, e spesso sblocca il sistema senza riavviare.
 
 Prova senza rischi, con un terminale aperto su `sudo journalctl -kf`: Alt+SysRq+S deve stampare `Emergency Sync complete`, Alt+SysRq+W (escluso da 244) `This sysrq operation is disabled`. Su una VM la combinazione può essere intercettata dal sistema ospite.
+
+### 3.2 Protezione da ptrace: spegnerla e riaccenderla
+
+`ptrace` è la funzione del kernel con cui un debugger legge e controlla un altro processo. Con `kernel.yama.ptrace_scope = 1` un processo può farlo solo con i programmi che ha avviato lui, o con quelli che lo autorizzano. Con `0` può farlo con quasi tutti i processi dello stesso utente. `1` è il default del kernel e la scelta di Fedora 45, ma su KDE il gestore dei crash (`plasma-drkonqi`) si porta dietro `elfutils` e quindi `yama-ptrace-enable`, che lo rimette a `0`.
+
+È una riduzione del rischio, non una barriera: un malware che gira come il tuo utente può ancora modificare i tuoi file o interrogare il portachiavi.
+
+Con `1` l'avvio di un programma dal debugger funziona come prima (F5 in VS Code). Si blocca l'aggancio a un processo **già in esecuzione**: `gdb -p`, `strace -p`, l'attach a un PID in VS Code per C/C++ e Python. Per un singolo caso basta lanciare il debugger con `sudo`, altrimenti si spegne la protezione, senza riavviare né il sistema né i programmi:
+
+```bash
+sudo sysctl kernel.yama.ptrace_scope=0   # spenta
+sudo sysctl kernel.yama.ptrace_scope=1   # riaccesa
+```
+
+Il cambiamento dura fino al riavvio, poi la protezione torna attiva da sola. Per tenerla spenta anche dopo il riavvio si usa un file letto dopo quello dello script; per tornare indietro si cancella il file e la si riaccende con il comando qui sopra:
+
+```bash
+echo 'kernel.yama.ptrace_scope = 0' | sudo tee /etc/sysctl.d/91-ptrace.conf
+sudo sysctl -p /etc/sysctl.d/91-ptrace.conf
+```
+
+Non usare valori più alti: `2` blocca anche F5 per C/C++ e l'eccezione con cui Wine e Proton autorizzano `wineserver`; `3` disattiva ptrace del tutto e non si può cambiare fino al riavvio.
+
+Verificato il 29/12/2026 sulla VM di prova: gdb e il debugger Python di VS Code (da riga di comando), DrKonqi dopo un crash, passaggi a caldo e riavvii. Wine e Proton non sono stati provati.
 
 ---
 
@@ -1616,6 +1641,7 @@ La tabella elenca i comandi per ripetere a mano ogni controllo:
 | Chiavi Microsoft 2023 | `mokutil --kek`, `mokutil --db` | `Microsoft Corporation KEK 2K CA 2023` e `Microsoft UEFI CA 2023`; se mancano è solo una nota (§7.2) |
 | SELinux | `getenforce`, `getsebool domain_kernel_load_modules` | `Enforcing`, `on` (§11) |
 | inotify | `sysctl fs.inotify.max_user_instances` | `256` (§3) |
+| Protezione da ptrace | `sysctl kernel.yama.ptrace_scope` | `1`; se è `0` è solo una nota (§3.2) |
 | Orologio | `timedatectl` | `RTC in local TZ: no`: orologio hardware in UTC, come Windows (§1.1) |
 | Portachiavi di Brave | `grep -- --password-store ~/.local/share/applications/brave-origin.desktop`, `busctl --user status org.freedesktop.secrets` | solo se hai fatto §5.1.1: opzioni presenti, database esistente, e il Secret Service (se attivo) in mano a `keepassxc` |
 | Formati regionali | `localectl status` | `LANG` inglese, `LC_TIME` = `en_GB.UTF-8`, `LC_MONETARY`, `LC_PAPER`, ecc. = `it_IT.UTF-8` (§4) |
@@ -1657,6 +1683,7 @@ Script: [`scripts/99-verify.sh`](scripts/99-verify.sh)
 - Ludusavi: [repository e documentazione](https://github.com/mtkennerly/ludusavi) (v0.31.0, aprile 2026), [Flathub](https://flathub.org/apps/com.github.mtkennerly.ludusavi)
 - Font Microsoft: `lpf-mscore-fonts` di [RPM Fusion](https://rpmfusion.org) (solo lo spec), checksum incrociati con [AUR ttf-ms-fonts](https://aur.archlinux.org/packages/ttf-ms-fonts)
 - Firme RPM obbligatorie da Fedora 45: [Changes/Enforcing signature checking by default](https://fedoraproject.org/wiki/Changes/Enforcing_signature_checking_by_default)
+- Protezione da ptrace: [Yama, documentazione del kernel](https://docs.kernel.org/admin-guide/LSM/Yama.html), [Changes/Restrict ptrace by default](https://fedoraproject.org/wiki/Changes/Restrict_ptrace_by_default), [eccezione di Wine](https://github.com/wine-mirror/wine/blob/master/dlls/ntdll/unix/server.c)
 - Kernel gaming: [CachyOS/copr-linux-cachyos](https://github.com/CachyOS/copr-linux-cachyos), [firma MOK del kernel CachyOS su Fedora (gist)](https://gist.github.com/mikaeldui/bf3cd9b6932ff3a2d49b924def778ebb), [patch "platform keyring": issue copr-linux-cachyos#101](https://github.com/CachyOS/copr-linux-cachyos/issues/101)
 - Easy Anti-Cheat v2 e kernel OGC: [requisiti di EAC su Linux](https://www.easy.ac/support/articles#linux-setup), [FAQ di Epic su MOK e db](https://onlineservices.epicgames.com/news/introducing-easy-anti-cheat-linux-v2), [ublue-os/akmods](https://github.com/ublue-os/akmods), [Fortnite su Fedora (Chris Titus)](https://christitus.com/play-fortnite-on-fedora-linux-with-eac-v2/), [chiavi nel db sulle schede Aorus](https://github.com/perez987/OpenCore-and-UEFI-Secure-Boot/blob/main/guide/Insert%20keys%20into%20the%20firmware.md)
 - YubiKey U2F: [video guida](https://www.youtube.com/watch?v=6VSxwr09Rf0)
