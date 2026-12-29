@@ -41,7 +41,7 @@ install -Dm755 ../configs/bin/ptrace-scope /usr/local/bin/ptrace-scope
 install -Dm644 ../configs/applications/ptrace-scope.desktop /usr/local/share/applications/ptrace-scope.desktop
 ok "Comando ptrace-scope e voce di menu \"Set ptrace_scope\" installati"
 
-# plasma-setup chiede un hostname ma non lo salva (verificato su F45, novembre 2026):
+# plasma-setup chiede un hostname ma non lo salva:
 # /etc/hostname resta vuoto e il nome in uso è il default di systemd ("fedora") finché
 # NetworkManager non lo sostituisce con quello del DNS inverso. Non c'è quindi un nome
 # affidabile da copiare: se manca quello statico, lo si chiede (o si passa NEW_HOSTNAME).

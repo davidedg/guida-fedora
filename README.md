@@ -281,7 +281,7 @@ Lo script fa cinque cose:
 - **Download paralleli di DNF:** `max_parallel_downloads=10` (il default di dnf5 è 3), scritto in un file a parte, `/etc/dnf/libdnf5.conf.d/90-custom-settings.conf`, senza modificare `dnf.conf`. Gli altri ritocchi che si trovano spesso in giro restano ai valori predefiniti: `fastestmirror` sceglie il mirror misurando solo la latenza, e la metalink di Fedora li ordina già; `defaultyes` è una preferenza personale.
 - **Istanze inotify:** `fs.inotify.max_user_instances = 256` in `/etc/sysctl.d/90-fedora-guide.conf`. inotify è il meccanismo con cui un programma si fa avvisare quando cambiano file o cartelle: ogni programma apre una o più istanze, e il limite per utente è 128 (default del kernel, Fedora non lo cambia). VS Code con i suoi language server, Dolphin, Krusader, Baloo e Steam aperti insieme possono esaurirle: i programmi smettono di vedere le modifiche ai file o segnalano `too many open files`. Il numero di file seguiti (`max_user_watches`) è un altro limite, che il kernel scala già con la RAM. Verifica: `sysctl fs.inotify.max_user_instances`.
 - **Protezione da ptrace:** `kernel.yama.ptrace_scope = 1`, nello stesso file. Impedisce a un programma di leggere la memoria degli altri programmi dello stesso utente, per esempio quella del browser. Si spegne e si riaccende a caldo: vedi §3.2.
-- **Hostname statico:** plasma-setup chiede un hostname al primo avvio ma **non lo salva** (verificato su F45, novembre 2026). `/etc/hostname` resta vuoto e il nome in uso cambia nel corso dell'avvio: prima è `fedora`, il default di systemd, poi NetworkManager lo sostituisce con quello del DNS inverso (`from address lookup`). Nel test era `localhost-live.<dominio>`, perché il router ricordava il nome della sessione live. Non c'è quindi un nome affidabile da copiare: se l'hostname statico manca, lo script lo chiede. Per non farlo chiedere: `sudo NEW_HOSTNAME=<nome> bash scripts/03-first-boot.sh`. Verifica: `hostnamectl` deve mostrare lo stesso nome in *Static hostname* e *Transient hostname*.
+- **Hostname statico:** plasma-setup chiede un hostname al primo avvio ma **non lo salva**. `/etc/hostname` resta vuoto e il nome in uso cambia nel corso dell'avvio: prima è `fedora`, il default di systemd, poi NetworkManager lo sostituisce con quello del DNS inverso (`from address lookup`). Può essere per esempio `localhost-live.<dominio>`, se il router ricorda il nome della sessione live. Non c'è quindi un nome affidabile da copiare: se l'hostname statico manca, lo script lo chiede. Per non farlo chiedere: `sudo NEW_HOSTNAME=<nome> bash scripts/03-first-boot.sh`. Verifica: `hostnamectl` deve mostrare lo stesso nome in *Static hostname* e *Transient hostname*.
 - **Residui della live:** rimuove `anaconda-live`, che serve solo a lanciare l'installer dalla sessione live e resta installato dopo l'installazione (con la sua unica dipendenza, `python3-dbus-next`).
 
 ```bash
@@ -326,9 +326,7 @@ echo 'kernel.yama.ptrace_scope = 0' | sudo tee /etc/sysctl.d/91-ptrace.conf
 sudo sysctl -p /etc/sysctl.d/91-ptrace.conf
 ```
 
-Come valore fisso non usare `2` o `3`: `2` blocca anche F5 per C/C++ e l'eccezione con cui Wine e Proton autorizzano `wineserver`; `3` disattiva ptrace del tutto e non si può cambiare fino al riavvio.
-
-Verificato il 29/12/2026 sulla VM di prova: gdb e il debugger Python di VS Code (da riga di comando), DrKonqi dopo un crash, passaggi a caldo e riavvii. Con Wine 11.23 un programma Windows che legge, scrive e fa il debug di un altro funziona con `0` e con `1`; con `2` riceve «accesso negato» (errore 5). Proton funziona; i giochi con anti-cheat non sono stati provati.
+Come valore fisso non usare `2` o `3`: `2` blocca anche F5 per C/C++ e l'eccezione con cui Wine e Proton autorizzano `wineserver` (un programma Windows che legge o scrive la memoria di un altro riceve «accesso negato», errore 5); `3` disattiva ptrace del tutto e non si può cambiare fino al riavvio.
 
 ---
 
@@ -559,7 +557,7 @@ Script: [`scripts/05-base-software--brave-migrate.py`](scripts/05-base-software-
 
 Un solo repository esterno per codec, driver NVIDIA (§10) e Steam (§50): **`fedora-multimedia` di [negativo17](https://negativo17.org/multimedia/)**. Contiene anche tutto il set NVIDIA/CUDA e Steam, quindi i repo `fedora-nvidia` e `fedora-steam` dello stesso autore non servono.
 
-**RPM Fusion non si usa.** negativo17 dichiara: *"This repository is NOT compatible with RPMFusion"*, e i due pubblicano pacchetti con lo stesso nome (`ffmpeg`, `x264`, `gstreamer1-plugins-ugly`, `nvidia-settings`, `steam`…). Lato codec non si perde nulla: l'ffmpeg di negativo17 ha gli stessi encoder di quello di RPM Fusion (x264, x265, SVT-AV1, fdk-aac, `h264/hevc/av1_nvenc`), gli stessi hwaccel (`cuda`, `vaapi`, `vdpau`, `vulkan`) e gli stessi filtri CUDA (confronto su F45, novembre 2026).
+**RPM Fusion non si usa.** negativo17 dichiara: *"This repository is NOT compatible with RPMFusion"*, e i due pubblicano pacchetti con lo stesso nome (`ffmpeg`, `x264`, `gstreamer1-plugins-ugly`, `nvidia-settings`, `steam`…). Lato codec non si perde nulla: l'ffmpeg di negativo17 ha gli stessi encoder di quello di RPM Fusion (x264, x265, SVT-AV1, fdk-aac, `h264/hevc/av1_nvenc`), gli stessi hwaccel (`cuda`, `vaapi`, `vdpau`, `vulkan`) e gli stessi filtri CUDA.
 
 ```bash
 sudo bash scripts/06-repos-codecs.sh
@@ -580,7 +578,7 @@ Cosa fa, in ordine:
 
 > **Epoch 1 anche su altri pacchetti.** `libva`, `mpv`, `libheif`, `openh264`, `intel-mediasdk` e `xeve`/`xevd` restano quelli di negativo17 anche quando Fedora ne pubblica di più recenti: i loro aggiornamenti, anche di sicurezza, arrivano quando li ricompila negativo17. È il prezzo del repository unico. Per vederli: `rpm -qa --qf '%{epoch} %{name} %{vendor}\n' | grep negativo17`.
 
-Cosa resta fuori senza RPM Fusion (verificato su F45, novembre 2026):
+Cosa resta fuori senza RPM Fusion:
 
 | Pacchetto RPM Fusion | Alternativa |
 |---|---|
@@ -592,7 +590,7 @@ Cosa resta fuori senza RPM Fusion (verificato su F45, novembre 2026):
 
 > **Mai abilitare RPM Fusion**, né i repo `rpmfusion-nonfree-*` di Fedora (Plasma Welcome, Discover, `fedora-third-party enable`).
 
-**COPR limitati ai propri pacchetti.** I COPR delle sezioni successive (kernel CachyOS §11, periferiche §13) sono mantenuti da singole persone. Oggi nessuno pubblica pacchetti con lo stesso nome di uno Fedora (verificato a novembre 2026), ma potrebbe succedere in futuro, e `dnf upgrade` installerebbe la loro build al posto di quella Fedora senza chiedere. Per questo ogni script che aggiunge un COPR lo limita subito ai pacchetti che gli servono, con `includepkgs` (`repo_limit` in [`scripts/lib/common.sh`](scripts/lib/common.sh)). È la stessa logica dell'`excludepkgs` su negativo17, al contrario: si elenca ciò che si prende, non ciò che si esclude. Il limite sta in `/etc/dnf/repos.override.d` e resta anche se il `.repo` viene riscritto. Per vederli: `grep -r includepkgs /etc/dnf/repos.override.d`. Se un giorno un pacchetto richiedesse una nuova dipendenza dallo stesso COPR, dnf si fermerebbe con *nothing provides*: in quel caso si allarga l'elenco con `sudo dnf config-manager setopt '<id-repo>.includepkgs=…'`. I repository dei vendor (Brave, VS Code) non sono limitati: pubblicano solo i propri prodotti.
+**COPR limitati ai propri pacchetti.** I COPR delle sezioni successive (kernel CachyOS §11, periferiche §13) sono mantenuti da singole persone. Se uno di loro pubblicasse un pacchetto con lo stesso nome di uno Fedora, `dnf upgrade` potrebbe installare quella build al posto di quella Fedora senza chiedere. Per questo ogni script che aggiunge un COPR lo limita subito ai pacchetti che gli servono, con `includepkgs` (`repo_limit` in [`scripts/lib/common.sh`](scripts/lib/common.sh)). È la stessa logica dell'`excludepkgs` su negativo17, al contrario: si elenca ciò che si prende, non ciò che si esclude. Il limite sta in `/etc/dnf/repos.override.d` e resta anche se il `.repo` viene riscritto. Per vederli: `grep -r includepkgs /etc/dnf/repos.override.d`. Se un giorno un pacchetto richiedesse una nuova dipendenza dallo stesso COPR, dnf si fermerebbe con *nothing provides*: in quel caso si allarga l'elenco con `sudo dnf config-manager setopt '<id-repo>.includepkgs=…'`. I repository dei vendor (Brave, VS Code) non sono limitati: pubblicano solo i propri prodotti.
 
 Script: [`scripts/06-repos-codecs.sh`](scripts/06-repos-codecs.sh)
 
@@ -941,7 +939,7 @@ Il kernel CachyOS dei COPR **non è firmato**: con Secure Boot attivo shim lo ri
 
 ### 11.3 Modulo NVIDIA
 
-DKMS lo compila e lo firma per ogni kernel CachyOS, prendendo gli header da `kernel-cachyos-devel-matched`. Il plugin DKMS può girare prima che gli header siano installati nella stessa transazione, quindi lo script verifica il modulo per ogni kernel CachyOS e lo compila se manca. Il COPR compila con GCC e senza LTO (`CONFIG_CC_IS_GCC=y`, `CONFIG_LTO_NONE=y` su 7.3.4, verificato a novembre 2026), lo stesso compilatore che usa DKMS: lo script avvisa se un giorno passasse a clang (`grep CC_IS_CLANG /usr/src/kernels/*cachyos*/.config`).
+DKMS lo compila e lo firma per ogni kernel CachyOS, prendendo gli header da `kernel-cachyos-devel-matched`. Il plugin DKMS può girare prima che gli header siano installati nella stessa transazione, quindi lo script verifica il modulo per ogni kernel CachyOS e lo compila se manca. Il COPR compila con GCC e senza LTO (`CONFIG_CC_IS_GCC=y`, `CONFIG_LTO_NONE=y`), lo stesso compilatore che usa DKMS: lo script avvisa se un giorno passasse a clang (`grep CC_IS_CLANG /usr/src/kernels/*cachyos*/.config`).
 
 ### 11.4 Kernel predefinito e di riserva
 
@@ -951,7 +949,7 @@ Fedora rende predefinito il kernel aggiornato più di recente da dnf: con due fa
 
 ### 11.5 Lockdown
 
-Il lockdown impedisce anche a root di modificare il kernel in esecuzione: niente `/dev/mem`, scritture nei registri MSR della CPU, `kexec` di kernel non firmati, ibernazione. Il kernel Fedora entra da solo nel livello `integrity` quando Secure Boot è attivo, grazie a una patch di Fedora (`CONFIG_LOCK_DOWN_IN_EFI_SECURE_BOOT`). Il kernel CachyOS non ha quella patch e partirebbe in `none`: impone comunque le firme dei moduli (`cat /sys/module/module/parameters/sig_enforce` → `Y`, per `CONFIG_IMA_ARCH_POLICY`), ma lascia aperto il resto. Lo script lo allinea con il parametro `lockdown=integrity`, applicato con `grubby --update-kernel=ALL`: vale per le voci esistenti e per i kernel futuri (`/etc/kernel/cmdline`), e sul kernel Fedora non cambia nulla. Il modulo NVIDIA firmato con la chiave personale si carica anche in lockdown (provato su 7.3.4-cachyos a novembre 2026 con un modulo di prova firmato con la stessa chiave).
+Il lockdown impedisce anche a root di modificare il kernel in esecuzione: niente `/dev/mem`, scritture nei registri MSR della CPU, `kexec` di kernel non firmati, ibernazione. Il kernel Fedora entra da solo nel livello `integrity` quando Secure Boot è attivo, grazie a una patch di Fedora (`CONFIG_LOCK_DOWN_IN_EFI_SECURE_BOOT`). Il kernel CachyOS non ha quella patch e partirebbe in `none`: impone comunque le firme dei moduli (`cat /sys/module/module/parameters/sig_enforce` → `Y`, per `CONFIG_IMA_ARCH_POLICY`), ma lascia aperto il resto. Lo script lo allinea con il parametro `lockdown=integrity`, applicato con `grubby --update-kernel=ALL`: vale per le voci esistenti e per i kernel futuri (`/etc/kernel/cmdline`), e sul kernel Fedora non cambia nulla. Il modulo NVIDIA firmato con la chiave personale si carica anche in lockdown.
 
 Due conseguenze:
 
@@ -1022,7 +1020,7 @@ sudo bash scripts/13-devices--openlinkhub.sh
 
 COPR `jurkovic-nikola/OpenLinkHub`, limitato al pacchetto `OpenLinkHub` (§6), servizio `OpenLinkHub`, dashboard su `http://localhost:27003`.
 
-Il 14/11/2026 il chroot Fedora 45 del COPR era vuoto; al 29/11/2026 contiene OpenLinkHub 0.9.6. Se il chroot della release corrente non ha build, lo script lo rileva e usa quello della release precedente (`dnf copr enable jurkovic-nikola/OpenLinkHub fedora-44-x86_64`). Rilanciando lo script quando arrivano le build, il repo torna da solo al chroot giusto.
+Se il chroot della release corrente non ha build, lo script lo rileva e usa quello della release precedente (`dnf copr enable jurkovic-nikola/OpenLinkHub fedora-44-x86_64`). Rilanciando lo script quando arrivano le build, il repo torna da solo al chroot giusto.
 
 **Disattiva le periferiche gestite da ckb-next-ddg.** OpenLinkHub prende il controllo di ogni dispositivo Corsair che riconosce, tastiere comprese: la K95 RGB Platinum è tra quelle supportate, e due programmi sulla stessa periferica si disturbano. Dalla dashboard: *Settings → Supported Devices*, cerca il modello (`K95`), spegni l'interruttore *Enabled* della riga giusta (K95 PLATINUM, ID `6957` = `0x1B2D`) e premi *Save*. Poi riavvia il servizio:
 
@@ -1055,7 +1053,7 @@ Durante l'installazione il pacchetto aggiunge da sé un secondo COPR, `lkiesow/n
 
 ### 13.5 Controller Xbox (cablato)
 
-Nessuno script: non c'è nulla da installare. Il driver `xpad` sta in `kernel-modules-extra`, che Fedora 45 KDE installa di default e aggiorna insieme a ogni kernel (verificato in VM il 14/11/2026). Nel kernel CachyOS (§11) è in `kernel-cachyos-modules`. Il controller funziona collegandolo, e Steam Input lo gestisce nativamente. Verifica: `modinfo -F filename xpad`.
+Nessuno script: non c'è nulla da installare. Il driver `xpad` sta in `kernel-modules-extra`, che Fedora 45 KDE installa di default e aggiorna insieme a ogni kernel. Nel kernel CachyOS (§11) è in `kernel-cachyos-modules`. Il controller funziona collegandolo, e Steam Input lo gestisce nativamente. Verifica: `modinfo -F filename xpad`.
 
 ### 13.6 Stampante/Scanner HP OfficeJet 6500A
 
@@ -1167,7 +1165,7 @@ Nessuno script: per questi client non c'è un repo da installare in modo verific
 - OneDrive non ha client ufficiale Linux: usa il client open source [`abraunegg/onedrive`](https://github.com/abraunegg/onedrive) (disponibile via COPR; verifica nella sua documentazione quello corrente per Fedora).
 - Google Drive non ha client ufficiale Linux: `rclone` o GNOME Online Accounts sono le opzioni più pragmatiche.
 - Dropbox ha un repo RPM ufficiale: segui le istruzioni aggiornate su [dropbox.com/install-linux](https://www.dropbox.com/install-linux) (l'URL del repo può cambiare).
-- MEGA (`megasync`) non viene da RPM Fusion (§6): usa il pacchetto ufficiale per Fedora da [mega.io/desktop](https://mega.io/desktop), che aggiunge il repo `mega.nz/linux/repo/Fedora_45/` (verificato che esiste).
+- MEGA (`megasync`) non viene da RPM Fusion (§6): usa il pacchetto ufficiale per Fedora da [mega.io/desktop](https://mega.io/desktop), che aggiunge il repo `mega.nz/linux/repo/Fedora_45/`.
 
 Script: [`scripts/15-backup--*.sh`](scripts/) (uno per strumento, vedi tabella)
 
@@ -1241,7 +1239,7 @@ OnlyOffice Desktop Editors, Flatpak da Flathub (`org.onlyoffice.desktopeditors`)
 sudo bash scripts/16-apps--vscode.sh
 ```
 
-Pacchetto `code` dal repo ufficiale Microsoft, nativo e non Flatpak: la sandbox ostacolerebbe terminale integrato, toolchain e debugger. Per Remote-SSH c'è in più la versione in sandbox della §16.5. Lo script importa la chiave Microsoft solo se l'impronta coincide con quella fissata nello script, poi scrive `/etc/yum.repos.d/vscode.repo` con `gpgcheck=1` legato a quella chiave. Da lì VS Code si aggiorna con `dnf`, insieme al sistema. Verificato il 15/11/2026 su Fedora 45 (`code` 1.146.0).
+Pacchetto `code` dal repo ufficiale Microsoft, nativo e non Flatpak: la sandbox ostacolerebbe terminale integrato, toolchain e debugger. Per Remote-SSH c'è in più la versione in sandbox della §16.5. Lo script importa la chiave Microsoft solo se l'impronta coincide con quella fissata nello script, poi scrive `/etc/yum.repos.d/vscode.repo` con `gpgcheck=1` legato a quella chiave. Da lì VS Code si aggiorna con `dnf`, insieme al sistema.
 
 ### 16.3 Ferdium
 
@@ -1266,8 +1264,6 @@ sudo bash scripts/16-apps--codecaged.sh
 Il Flatpak non contiene VS Code: è un `extra-data` che Flatpak scarica da Microsoft all'installazione e verifica con lo SHA-256 del manifest. Lo script attiva Flathub (§16.0.1), da cui arriva il runtime `org.freedesktop.Sdk`, e aggiunge il remote `codecaged` solo se l'impronta della chiave incorporata nel `.flatpakrepo` coincide con quella fissata nello script (`18E6 0CA9 D582 188F 8254 614D 7907 58E0 B15C FDFD`, la stessa del README del progetto). Da lì si aggiorna con `flatpak update` o Discover, e i permessi restano quelli del manifest.
 
 Lo script affida a Code Caged anche i link `vscode://` (accesso a GitHub, "Open in VS Code") dell'utente, in `~/.config/mimeapps.list`: la voce vale anche se il VS Code nativo della §16.2 è installato, prima o dopo. Per lasciarli al nativo: `sudo CODECAGED_URL_HANDLER=no bash scripts/16-apps--codecaged.sh`, e se la voce c'è già, `xdg-mime default code-url-handler.desktop x-scheme-handler/vscode` da utente.
-
-Verificato il 29/11/2026 in un container Fedora 45: remote, impronta della chiave, installazione con download da Microsoft e voce in `mimeapps.list`.
 
 Cose da sapere:
 
@@ -1338,13 +1334,13 @@ sudo bash scripts/17-kde-session.sh
 
 | Voce | Default | Cosa fa lo script | Variabile |
 |---|---|---|---|
-| **Promemoria del calendario e Akonadi** | spenti | `kalendarac` (pacchetto `akonadi-calendar`) parte al login e avvia Akonadi, il motore dati di KMail, Kontact e KOrganizer, con un suo database MariaDB e una decina di agenti di posta: circa 370 MiB di memoria e 18 processi, anche senza usare quei programmi (misurato sulla VM di prova, Plasma 6.8.3). Lo script scrive `Autostart=false` in `~/.config/kalendaracrc`, la condizione di avvio di kalendarac. Akonadi resta installato e parte solo aprendo uno dei programmi PIM. | `KDE_PIM=on` lo riattiva |
+| **Promemoria del calendario e Akonadi** | spenti | `kalendarac` (pacchetto `akonadi-calendar`) parte al login e avvia Akonadi, il motore dati di KMail, Kontact e KOrganizer, con un suo database MariaDB e una decina di agenti di posta: circa 370 MiB di memoria e 18 processi, anche senza usare quei programmi. Lo script scrive `Autostart=false` in `~/.config/kalendaracrc`, la condizione di avvio di kalendarac. Akonadi resta installato e parte solo aprendo uno dei programmi PIM. | `KDE_PIM=on` lo riattiva |
 | **KDE Connect** | rimosso | Collega il telefono al PC (notifiche, appunti, file, telecomando). Senza l'app sul telefono non fa nulla. Non basta toglierlo dall'autostart: il demone lo attiva D-Bus al login. Lo script rimuove `kde-connect` e `kdeconnectd` (con le dipendenze rimaste senza uso, circa 10 MiB); si riprende con `sudo dnf install kde-connect`. | `KDE_CONNECT=keep` lo lascia |
 | **Snapshot in Filelight** | escluse | Filelight (analisi dello spazio su disco) entrerebbe in `/.snapshots` e `/home/.snapshots` (§9), contando più volte gli stessi file: sono subvolumi annidati non montati, e l'opzione "non attraversare i filesystem" salta solo i punti di mount. Lo script li aggiunge all'elenco "Non analizzare queste cartelle" (`skipList` nel gruppo `filelight_part` di `~/.config/filelightrc`), sia per l'utente sia per root, tenendo i percorsi già presenti. | — |
 
 Le impostazioni valgono dal prossimo login. Restano accesi, per scelta: il notificatore di Discover (aggiornamenti), abrt-applet (segnalazione dei crash di Fedora), DrKonqi (quelli di KDE) e Baloo (ricerca dei file in Dolphin e KRunner).
 
-Verificato e lasciato com'è:
+Non serve modificare:
 
 - **Baloo** su Fedora 45 non indicizza tutta la home ma solo `Documents`, `Pictures`, `Videos` e `Music` (`balooctl6 config list includeFolders`): `~/Games` (§1.4) e i download restano già fuori, senza esclusioni da aggiungere. Per cambiare le cartelle: Impostazioni di sistema → Ricerca → Ricerca file.
 - **localsearch** (l'indicizzatore di GNOME) è installato come dipendenza debole di GTK 3, ma in Plasma non parte: la sua voce di autostart ha `X-systemd-skip=true`.
@@ -1427,7 +1423,7 @@ Prefissi Wine isolati, uno per programma. Flatpak `com.usebottles.bottles`.
 sudo bash scripts/50-gaming--faugus.sh
 ```
 
-Avvia giochi Windows con umu-launcher (Proton fuori da Steam). Flatpak `io.github.Faugus.faugus-launcher`, che porta con sé umu-launcher. Il COPR `psychaos/faugus-launcher` non si usa: al 14/11/2026 ha solo una build fc42, e il suo `umu-launcher` richiede Python 3.13, quindi su Fedora 45 non si installa.
+Avvia giochi Windows con umu-launcher (Proton fuori da Steam). Flatpak `io.github.Faugus.faugus-launcher`, che porta con sé umu-launcher. Il COPR `psychaos/faugus-launcher` non si usa: ha solo una build fc42, e il suo `umu-launcher` richiede Python 3.13, quindi su Fedora 45 non si installa.
 
 ### 50.5 ProtonPlus
 
@@ -1526,7 +1522,7 @@ La soluzione è un secondo kernel, da scegliere in GRUB quando si vuole giocare:
 | Argomenti del kernel richiesti | lo script (§51.3) |
 | **Nessuna MOK sconosciuta registrata** | **tu, con §7.3** |
 
-**La chiave personale non può restare tra le MOK.** EAC v2 rifiuta l'avvio se ne trova anche una sola che non conosce, pur inutilizzata: provato con Fortnite a dicembre 2026. Togliendola e basta, però, smettono di funzionare CachyOS e il suo driver NVIDIA: va spostata nel `db` del firmware, dove EAC la accetta. Situazione finale, provata sul PC con Fortnite:
+**La chiave personale non può restare tra le MOK.** EAC v2 rifiuta l'avvio se ne trova anche una sola che non conosce, pur inutilizzata. Togliendola e basta, però, smettono di funzionare CachyOS e il suo driver NVIDIA: va spostata nel `db` del firmware, dove EAC la accetta. Situazione finale:
 
 | Chiave | Dove | A cosa serve |
 |---|---|---|

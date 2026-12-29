@@ -8,7 +8,7 @@ require_root
 # Veeam Agent for Linux: repo ufficiale RHEL 10 (non esiste un repo Fedora). È lo stesso .repo
 # che installerebbe veeam-release-el10, scritto qui per legarlo alla chiave verificata sotto.
 # "agent-13" è la versione maggiore: per Veeam Agent 14 va cambiato l'URL.
-# Verificato 2026-11-15 su Fedora 45: veeam-nosnap 13.1.2.11 si installa con le sole dipendenze
+# veeam-nosnap si installa con le sole dipendenze
 # Fedora (lvm2, fuse-libs, ...). "nosnap" non usa il modulo kernel blksnap: niente DKMS né
 # firma MOK (§7), e Veeam non supporta comunque gli snapshot Btrfs.
 # shellcheck disable=SC2016  # $basearch lo espande dnf

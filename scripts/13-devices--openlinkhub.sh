@@ -10,8 +10,7 @@ OLH_REPO="$(copr_repo_id "$OLH")"
 FEDORA_VER="$(rpm -E %fedora)"
 
 info "Corsair (AIO, pompa, ventole, LED): OpenLinkHub"
-# Al 2026-11-14 il chroot fedora-45 del COPR era vuoto (build solo F43/F44; al 2026-11-29 ha
-# 0.9.6). Se il chroot della release corrente è vuoto si usa quello della release precedente
+# Se il chroot della release corrente è vuoto si usa quello della release precedente
 # (pacchetto firmato COPR; binario Go che dipende solo da glibc, libudev e pipewire). A ogni rilancio si riprova prima la release
 # corrente, così il repo torna da solo al chroot giusto quando arrivano le build.
 dnf copr enable -y "$OLH"
