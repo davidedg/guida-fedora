@@ -818,14 +818,50 @@ sudo bash scripts/05-base-software.sh
 | Yakuake | `yakuake` | Terminale a discesa (F12) |
 | Kate | `kate` | Editor di testo avanzato |
 | KeePassXC | `keepassxc` | Gestore di password; può anche fare da portachiavi per Brave ([§5.1.1](#s5-1-1)) |
-| Krusader | `krusader`, più `kompare`, `krename`, `plocate`, `arj`, `dpkg`, `lhasa`, `xz-lzma-compat`, `unrar` | File manager a due pannelli. I pacchetti aggiuntivi sono i programmi esterni che richiama: confronto file (Kompare), rinomina multipla (KRename), ricerca con `locate`, archivi `.arj`, `.deb`, `.lha`, `.lzma` e l'estrazione dei `.rar`. `rar` (creazione, proprietario) e `unace` non sono in Fedora e restano disabilitati. Verifica in *Settings → Configure Krusader → Dependencies* |
-| Browser | Brave Origin (default), Brave o Chrome | Dal repo ufficiale del vendor, vedi sotto |
+| Krusader | `krusader` e i programmi esterni che richiama | File manager a due pannelli |
+| Browser | Brave Origin (default), Brave o Chrome | Dal repo ufficiale del vendor |
 
-`plocate` aggiorna il suo indice una volta al giorno (`plocate-updatedb.timer`, già attivo): per usarlo subito, `sudo updatedb`.
+**Browser.** Di default lo script installa [Brave Origin](https://brave.com/origin/linux/). Per cambiare: `sudo BROWSER=brave bash scripts/05-base-software.sh` (valori: `braveorigin`, `brave`, `chrome`, `none`). Con `none` resta solo Firefox, già nativo (rpm) su Fedora.
 
-**Browser.** Si installa dal repository ufficiale del vendor invece che da Flatpak, per DRM (Widevine), estensioni e accelerazione GPU senza i limiti del sandboxing. Firefox è già nativo (rpm) su Fedora. Lo script aggiunge il repo ufficiale Brave e installa [Brave Origin](https://brave.com/origin/linux/). Per cambiare: `sudo BROWSER=brave bash scripts/05-base-software.sh` (valori: `braveorigin`, `brave`, `chrome`, `none`).
+<details id="s5-dettagli">
+<summary><b>Dettagli</b>: perché il browser dal vendor, programmi richiamati da Krusader, Chrome e i repo di terze parti</summary>
+<dl><dd>
 
-Il repo `google-chrome` è uno dei repo di terze parti di Fedora che [§6](#s6) disattiva: lo script di [§6](#s6) lo lascia attivo se Chrome è installato.
+<details open>
+<summary>Perché il browser arriva dal vendor e non da Flatpak</summary>
+
+> Per avere DRM (Widevine), estensioni e accelerazione GPU senza i limiti del sandboxing. Lo script aggiunge il repo ufficiale Brave.
+
+</details>
+
+<details open>
+<summary>Programmi richiamati da Krusader</summary>
+
+> | Funzione | Pacchetti |
+> |---|---|
+> | Confronto file (Kompare) | `kompare` |
+> | Rinomina multipla (KRename) | `krename` |
+> | Ricerca con `locate` | `plocate` |
+> | Archivi `.arj`, `.deb`, `.lha`, `.lzma` | `arj`, `dpkg`, `lhasa`, `xz-lzma-compat` |
+> | Estrazione dei `.rar` | `unrar` |
+>
+> `rar` (creazione, proprietario) e `unace` non sono in Fedora e restano disabilitati. Verifica in *Settings → Configure Krusader → Dependencies*.
+>
+> `plocate` aggiorna il suo indice una volta al giorno (`plocate-updatedb.timer`, già attivo): per usarlo subito, `sudo updatedb`.
+
+</details>
+
+<details open>
+<summary>Chrome e i repo di terze parti</summary>
+
+> Il repo `google-chrome` è uno dei repo di terze parti di Fedora che [§6](#s6) disattiva: lo script di quella sezione lo lascia attivo se Chrome è installato.
+
+</details>
+
+<sub>*[ritorna ad inizio sezione](#s5-dettagli)*</sub>
+
+</dd></dl>
+</details>
 
 Script: [`scripts/05-base-software.sh`](scripts/05-base-software.sh)
 
@@ -839,49 +875,84 @@ Due passi opzionali, nell'ordine: dove Brave tiene la sua chiave di cifratura ([
 
 #### 5.1.1 KeePassXC come portachiavi di Brave Origin&nbsp;[↑](#indice)
 
-Opzionale. Brave cifra cookie e password con una chiave che tiene nel portachiavi della sessione, su KDE KWallet. KWallet, una volta aperto, dà i segreti a qualunque programma del tuo utente, senza dirtelo. KeePassXC può fare lo stesso lavoro con lo standard Secret Service, ma mostra **quale programma** chiede **quale segreto** e lascia decidere a te. KWallet resta in uso per il Wi-Fi e le app KDE.
+Opzionale. Brave cifra cookie e password con una chiave che tiene nel portachiavi della sessione, su KDE KWallet. KWallet, una volta aperto, dà i segreti a qualunque programma del tuo utente, senza dirtelo. KeePassXC invece mostra **quale programma** chiede **quale segreto** e lascia decidere a te.
 
 È una protezione contro i programmi che frugano nel portachiavi, non contro un malware capace di controllare la tua sessione.
 
 Lo script si lancia **due volte**, da un terminale nella sessione Plasma e con Brave Origin chiuso:
 
-1. La prima volta chiede la password del nuovo database, poi configura tutto:
+1. La prima volta chiede la password del nuovo database, poi configura tutto. Non lasciarla vuota, anche se compare la dicitura «optional».
    ```bash
    cd ~/Guida-Fedora && sudo bash scripts/05-base-software--keepassxc-secrets.sh
    ```
-2. **Esci dalla sessione e rientra**, senza aprire Brave: KWallet cede il Secret Service solo al login successivo.
+   Se il Secret Service è già libero, questa esecuzione fa tutto e lo dice: i passi 2 e 3 non servono.
+2. **Esci dalla sessione e rientra**, senza aprire Brave.
 3. Rilancia lo stesso comando: ora fa passare Brave Origin a KeePassXC, ed elenca i lanciatori modificati. Se Brave ha già dei dati, prima si aprono le finestre di KeePassXC per sbloccare il database e consentire l'accesso.
    ```bash
    cd ~/Guida-Fedora && sudo bash scripts/05-base-software--keepassxc-secrets.sh
    ```
 
-Se il Secret Service è già libero, la prima esecuzione fa tutto e lo dice.
+**Fai un backup del database** (`~/.local/share/keepassxc/secret-service.kdbx`) **e non dimenticarne la password**: senza, cookie e password salvate in Brave sono persi.
 
-**Cosa prepara:**
+**Uso quotidiano:**
 
-| Cosa | Dettagli |
-|---|---|
-| Database | `~/.local/share/keepassxc/secret-service.kdbx`, creato solo se non esiste e già esposto al Secret Service. La password la chiede `keepassxc-cli` nel terminale; la dicitura «optional» è sua: non lasciarla vuota |
-| Istanza dedicata di KeePassXC | Separata da quella che usi per le tue password, che può restare chiusa o avere altri database aperti. Parte da sola quando un programma chiede un segreto, poi si riduce nell'area di notifica (icona scura); chiudere la finestra non la termina |
-| KWallet | Smette di offrire il Secret Service (`apiEnabled=false` in `kwalletrc`) |
-| Brave Origin | I lanciatori del menu, e quelli delle web app già installate, usano `--password-store=gnome-libsecret` e `--disable-features=DbusSecretPortal`. Senza la seconda opzione Brave interroga anche KWallet e le schede possono restare appese |
-| Regole KWin | Le richieste di KeePassXC (di tutte le istanze) e di PolKit stanno sempre in primo piano. Per non averle: `sudo KWIN_RULES=off bash scripts/…` |
+- **Apri Brave dal menu.** Lanciato da terminale non ha le opzioni e cerca la chiave in KWallet.
+- Al primo avvio di Brave si apre *Unlock Database*, poi *Access Request* con il nome del programma: controlla che sia Brave e consenti. L'autorizzazione vale finché Brave resta aperto.
+- **Controlla dove scrivi.** Il dialogo resta in primo piano anche quando un'altra finestra prende il focus: prima di digitare la password, verifica che il cursore sia nel suo campo.
+- **Dopo aver installato una web app da Brave**, rilancia lo script.
 
-Se Brave ha già cookie e password, lo script porta la sua chiave da KWallet a KeePassXC, così resti connesso ai siti. Se non la trova, o se trova dati che non si possono trasferire, si ferma prima di toccare Brave.
-
-**Uso quotidiano.** Al primo avvio di Brave si apre *Unlock Database*, poi *Access Request* con il nome del programma: controlla che sia Brave e consenti. L'autorizzazione vale finché Brave resta aperto.
-
+> [!WARNING]
 > **Non annullare queste finestre mentre Brave aspetta.** Se la richiesta viene rifiutata, o KeePassXC viene chiuso con *Quit* in quel momento, Brave considera persa la chiave e **cancella i cookie**. Se non vuoi sbloccare, lascia la finestra dov'è e chiudi prima Brave.
 
-**Da sapere:**
+<details id="s5-1-1-dettagli">
+<summary><b>Dettagli</b>: cosa prepara lo script, dati che Brave ha già, effetti sulle altre app, regole KWin, togliere la chiave da KWallet</summary>
+<dl><dd>
 
-- **Fai un backup del database e non dimenticarne la password**: senza, cookie e password salvate in Brave sono persi.
-- **Apri Brave dal menu.** Lanciato da terminale non ha le opzioni e cerca la chiave in KWallet. Dopo aver installato una web app da Brave, rilancia lo script.
-- **Controlla dove scrivi.** Il dialogo resta in primo piano anche quando un'altra finestra prende il focus: prima di digitare la password, verifica che il cursore sia nel suo campo.
-- **Il Secret Service vale per tutte le app che lo usano**, non solo per Brave. I segreti che avevano salvato in KWallet per questa via non vengono trasferiti.
-- **Le regole KWin riconoscono i titoli in inglese**: con Plasma o KeePassXC in un'altra lingua vanno adattate in *System Settings → Window Management → Window Rules*.
+<details open>
+<summary>Cosa prepara lo script</summary>
 
-Quando hai verificato che i siti ti riconoscono ancora, puoi eliminare da KWallet la cartella `Brave Keys` con `kwalletmanager`: finché resta lì, la chiave è leggibile anche senza passare da KeePassXC.
+> | Cosa | Dettagli |
+> |---|---|
+> | Database | Creato solo se non esiste, e già esposto al Secret Service. La password la chiede `keepassxc-cli` nel terminale |
+> | Istanza dedicata di KeePassXC | Separata da quella che usi per le tue password, che può restare chiusa o avere altri database aperti. Parte da sola quando un programma chiede un segreto, poi si riduce nell'area di notifica (icona scura); chiudere la finestra non la termina |
+> | KWallet | Smette di offrire il Secret Service (`apiEnabled=false` in `kwalletrc`), ma lo cede solo al login successivo: per questo si esce e si rientra |
+> | Brave Origin | I lanciatori del menu, e quelli delle web app già installate, usano `--password-store=gnome-libsecret` e `--disable-features=DbusSecretPortal`. Senza la seconda opzione Brave interroga anche KWallet e le schede possono restare appese |
+> | Regole KWin | Le richieste di KeePassXC (di tutte le istanze) e di PolKit stanno sempre in primo piano |
+
+</details>
+
+<details open>
+<summary>Cosa succede ai dati che Brave ha già</summary>
+
+> Se Brave ha già cookie e password, lo script porta la sua chiave da KWallet a KeePassXC, così resti connesso ai siti. Se non la trova, o se trova dati che non si possono trasferire, si ferma prima di toccare Brave.
+
+</details>
+
+<details open>
+<summary>Effetti sulle altre app</summary>
+
+> Il Secret Service è lo standard con cui i programmi chiedono i segreti al portachiavi, e vale per tutte le app che lo usano, non solo per Brave. I segreti che avevano salvato in KWallet per questa via non vengono trasferiti. KWallet resta in uso per il Wi-Fi e le app KDE.
+
+</details>
+
+<details open>
+<summary>Regole KWin: lingua e come non averle</summary>
+
+> Le regole riconoscono i titoli in inglese: con Plasma o KeePassXC in un'altra lingua vanno adattate in *System Settings → Window Management → Window Rules*. Per non averle: `sudo KWIN_RULES=off bash scripts/…`.
+
+</details>
+
+<details open>
+<summary>Togliere la chiave da KWallet</summary>
+
+> Quando hai verificato che i siti ti riconoscono ancora, puoi eliminare da KWallet la cartella `Brave Keys` con `kwalletmanager`: finché resta lì, la chiave è leggibile anche senza passare da KeePassXC.
+
+</details>
+
+<sub>*[ritorna ad inizio sezione](#s5-1-1-dettagli)*</sub>
+
+</dd></dl>
+</details>
 
 Script: [`scripts/05-base-software--keepassxc-secrets.sh`](scripts/05-base-software--keepassxc-secrets.sh)
 
@@ -889,105 +960,130 @@ Script: [`scripts/05-base-software--keepassxc-secrets.sh`](scripts/05-base-softw
 
 #### 5.1.2 Migrazione del profilo Brave da Windows&nbsp;[↑](#indice)
 
-Opzionale, solo se vieni da Brave su Windows e vuoi ritrovare lo stesso browser: porta su
-Brave Origin l'intero profilo — segnalibri, cronologia, estensioni, impostazioni, Local
-Storage e, ricifrandoli, **cookie, sessioni, password e dati dei moduli**. Così resti loggato
-ai siti senza rifare gli accessi e ritrovi le finestre e le schede che avevi aperte (Brave
-riprende la sessione: «Continua da dove avevi interrotto» è il suo comportamento predefinito).
-
-Il nodo sono i segreti cifrati. Dalla v20 Brave su Windows usa l'**App-Bound Encryption**
-(`v20`, AES-256-GCM; i dati più vecchi usano DPAPI, `v10`), con una chiave che solo il servizio
-di elevazione di Brave, su quella installazione Windows, sa decifrare. Su Linux Brave Origin usa
-un altro schema (`v11`, AES-128-CBC con una chiave nel portachiavi: KWallet, o KeePassXC se hai
-fatto la [§5.1.1](#s5-1-1)). La migrazione
-quindi copia il profilo, decifra i segreti con la chiave di Windows e li ricifra nel formato di
-Brave Origin. La chiave di Windows la ottieni in due modi: esportandola **su Windows** finché il
-PC è in uso, oppure ricavandola **offline** dalla partizione Windows montata (dual boot), senza
-avviare Windows.
+Opzionale, solo se vieni da Brave su Windows. Porta su Brave Origin l'intero profilo: segnalibri, cronologia, estensioni, impostazioni, Local Storage e, ricifrandoli, **cookie, sessioni, password e dati dei moduli**. Così resti connesso ai siti e ritrovi le finestre e le schede che avevi aperte.
 
 **Prima di migrare:**
 
-1. **Avvia Brave Origin una volta**, clicca *«Proceed with Origin for free on Linux»* e chiudilo:
-   crea il profilo di destinazione e la voce `Brave Safe Storage` nel portachiavi. Poi **chiudilo
-   del tutto** (resta chiuso per tutta la migrazione).
-2. **La chiave di cifratura di Windows**, in uno di due modi. *(a)* La esporti **su Windows** con
-   [`windows/brave-export-key.ps1`](vendor/brave-win2linux/windows/brave-export-key.ps1) (vedi [windows/README.md](vendor/brave-win2linux/windows/README.md)
-   e la nota in [§1](#s1)): ottieni `brave_appbound_key.hex` e, se
-   presente, `brave_dpapi_key.hex`; falla finché il PC Windows è ancora in uso e salva i `.hex` dove
-   Fedora li legge (in `~` o su una chiavetta, **mai** scrivendoli sulla partizione Windows da Linux).
-   Oppure *(b)* la fai **ricavare offline** allo strumento, dalla partizione Windows montata, senza
-   avviare Windows né esportare nulla (chiede la tua password di login Windows, vedi sotto).
-3. In dual boot, **monta la partizione Windows** (anche in sola lettura va bene: lo strumento non vi
-   scrive mai): la procedura vi cerca il profilo Brave di Windows, di solito in
-   `…/Users/<nome>/AppData/Local/BraveSoftware/Brave-Browser/User Data`.
+1. **Avvia Brave Origin una volta**, clicca *«Proceed with Origin for free on Linux»*, poi **chiudilo del tutto**: crea il profilo di destinazione e la voce `Brave Safe Storage` nel portachiavi. Deve restare chiuso per tutta la migrazione.
+2. **Scegli come ottenere la chiave di cifratura di Windows:**
 
-**Procedura guidata (consigliata).** Nella sessione Plasma, da terminale e **come utente normale,
-senza `sudo`** (allo strumento serve il tuo portachiavi via D-Bus):
+   | Modo | Cosa fare | Cosa serve |
+   |---|---|---|
+   | **Esportarla su Windows** | Lancia lì [`windows/brave-export-key.ps1`](vendor/brave-win2linux/windows/brave-export-key.ps1) (vedi [windows/README.md](vendor/brave-win2linux/windows/README.md)) finché il PC Windows è ancora in uso | I file `brave_appbound_key.hex` e, se presente, `brave_dpapi_key.hex`, salvati dove Fedora li legge ([§1.1](#s1-1)) |
+   | **Ricavarla dal disco** (dual boot) | Nulla: ci pensa lo strumento, dalla partizione Windows montata e senza avviare Windows | La password di login di Windows e due pacchetti in più |
+
+   Da Linux copia i `.hex` in `~` o su una chiavetta, **mai** sulla partizione Windows.
+3. In dual boot, **monta la partizione Windows**. Basta in sola lettura: lo strumento non vi scrive mai.
+
+**Procedura guidata.** Nella sessione Plasma, da terminale e **come utente normale, senza `sudo`** (allo strumento serve il tuo portachiavi via D-Bus):
 
 ```bash
 sudo dnf install python3-cryptography python3-dbus python3-secretstorage kdialog
+sudo dnf install python3-impacket python3-pycryptodomex    # solo per ricavare la chiave dal disco
 cd ~/Guida-Fedora && python3 scripts/05-base-software--brave-migrate.py
 ```
 
-> Il migratore è un progetto a sé, incluso nella guida come **submodule** in
-> `vendor/brave-win2linux/`. Se hai clonato la guida senza `--recurse-submodules`,
-> inizializzalo prima con `git submodule update --init vendor/brave-win2linux`.
+Le finestre ti fanno scegliere il profilo di Windows e la destinazione in Brave Origin, mostrano un'anteprima, poi chiedono la chiave. Puoi migrare più profili uno dopo l'altro.
 
-Senza variabili d'ambiente e in sessione grafica parte la procedura **guidata** (finestre
-`kdialog`): elenca i profili Brave trovati sulle partizioni Windows montate (o indichi a mano una
-copia locale) e, per ognuno, ti fa scegliere la destinazione in Brave Origin — un profilo esistente
-(col miglior abbinamento già selezionato) o un **nuovo profilo** da creare apposta, con un nome che
-ti propone (quello del profilo Windows) e che puoi cambiare (il nome mostrato è libero, senza limiti
-di lunghezza). Poi mostra un'anteprima di cosa viene migrato e di cosa finisce nel backup, e infine
-chiede la chiave. Qui scegli tra i due modi del passo 2: **il file `.hex` esportato su Windows**,
-oppure **ricavare la chiave dal disco** (chiede la password di login Windows, usata solo in memoria
-per sbloccare le chiavi sul disco montato, mai salvata). Puoi migrare più profili uno dopo l'altro.
+> [!WARNING]
+> Se come destinazione scegli un **profilo esistente**, viene **sostituito** con quello di Windows. Il precedente resta in un backup accanto (`Brave-Origin.bak-<data>`).
 
-La via «dal disco» (offline) richiede due pacchetti in più — senza, resta disponibile quella col
-file `.hex`:
+**Al primo avvio dopo la migrazione** controlla cookie/sessioni, password e segnalibri. Alcune impostazioni protette (motore di ricerca, pagina iniziale) e le passkey di Windows Hello potrebbero non trasferirsi, e i percorsi di download di Windows vanno reimpostati.
 
-```bash
-sudo dnf install python3-impacket python3-pycryptodomex
-```
+<details id="s5-1-2-dettagli">
+<summary><b>Dettagli</b>: come funziona la cifratura, scelte della procedura guidata, sostituzione del profilo, scelta del portachiavi, riga di comando, venv, submodule mancante</summary>
+<dl><dd>
 
-In alternativa puoi tenerli in un venv dedicato invece che nel sistema (`python3 -m venv
---system-site-packages ~/.venv-bravemig`, poi `~/.venv-bravemig/bin/pip install impacket
-pycryptodomex`), così impacket non entra nel sistema base; lo strumento gira identico lanciandolo
-col `python` del venv.
+<details open>
+<summary>Come funziona la cifratura</summary>
 
-**Senza grafica, o per automatizzare.** Con `BRAVE_SRC` impostata — o fuori da una sessione grafica
-— lo strumento resta a riga di comando (percorso A, chiave da file):
+> Dalla v20 Brave su Windows usa l'**App-Bound Encryption** (`v20`, AES-256-GCM; i dati più vecchi usano DPAPI, `v10`), con una chiave che solo il servizio di elevazione di Brave, su quella installazione Windows, sa decifrare. Su Linux Brave Origin usa un altro schema: `v11`, AES-128-CBC con una chiave nel portachiavi (KWallet, o KeePassXC se hai fatto la [§5.1.1](#s5-1-1)).
+>
+> La migrazione quindi copia il profilo, decifra i segreti con la chiave di Windows e li ricifra nel formato di Brave Origin.
 
-```bash
-BRAVE_SRC="/run/media/<utente>/<disco>/Users/<nome>/AppData/Local/BraveSoftware/Brave-Browser/User Data" \
-BRAVE_KEY="$HOME/brave_appbound_key.hex" \
-BRAVE_DPAPI_KEY="$HOME/brave_dpapi_key.hex" \
-python3 scripts/05-base-software--brave-migrate.py
-```
+</details>
 
-Variabili: `BRAVE_SRC` (la cartella `User Data` di Windows o direttamente il profilo), `BRAVE_KEY`
-(il file della chiave App-Bound, per i segreti v20, il caso normale), `BRAVE_DPAPI_KEY` (solo se
-restano segreti v10), `BRAVE_PROFILE` (default `Default`), `BRAVE_DEST` (default
-`~/.config/BraveSoftware/Brave-Origin`), `BRAVE_KEYRING` (vedi sotto). Con `--list` stampa solo ciò che troverebbe — profili
-Windows, destinazioni e abbinamenti — senza migrare nulla.
+<details open>
+<summary>Scelte della procedura guidata</summary>
 
-La chiave di Brave Origin viene cercata sia in KWallet sia nel Secret Service (KeePassXC: sblocca il
-database e consenti l'accesso quando lo chiede) e provata sui dati che Brave Origin ha già. Se i due
-portachiavi hanno chiavi diverse e non c'è modo di capire quale sia quella giusta, lo strumento si
-ferma: indicala con `BRAVE_KEYRING=kwallet` o `BRAVE_KEYRING=secretservice`.
+> Senza variabili d'ambiente e in sessione grafica si aprono finestre `kdialog`, che in ordine chiedono:
+>
+> 1. **Il profilo di Windows**, tra quelli trovati sulle partizioni montate (di solito in `…/Users/<nome>/AppData/Local/BraveSoftware/Brave-Browser/User Data`), oppure una copia locale indicata a mano.
+> 2. **La destinazione**: un profilo esistente, con il miglior abbinamento già selezionato, o un **nuovo profilo**. Il nome proposto è quello del profilo Windows; si può cambiare liberamente, senza limiti di lunghezza.
+> 3. **Conferma dell'anteprima**: cosa viene migrato e cosa finisce nel backup.
+> 4. **La chiave**: il file `.hex`, oppure la password di login di Windows, usata solo in memoria per sbloccare le chiavi sul disco montato e mai salvata.
 
-Lo strumento salta le cache, consolida il database dei cookie nel percorso che Brave Origin legge
-davvero e ricifra cookie, password e dati dei moduli. Se scegli un **profilo esistente** come
-destinazione, lo **sostituisce** con quello di Windows, spostando il precedente in un backup accanto
-(`Brave-Origin.bak-<data>`): la sostituzione è atomica (Brave non vede mai un profilo a metà) e
-l'originale resta recuperabile. Se invece **crei un nuovo profilo**, non sovrascrive nulla: copia il
-profilo in una cartella nuova e lo registra in `Local State` (di cui salva prima una copia,
-`Local State.bak-<data>`). La chiave di cifratura e il free-tier stanno fuori dal profilo e non si
-toccano.
+</details>
 
-Al primo avvio dopo la migrazione controlla cookie/sessioni, password e segnalibri. Alcune
-impostazioni protette (motore di ricerca, pagina iniziale) e le passkey di Windows Hello
-potrebbero non trasferirsi, e i percorsi di download di Windows vanno reimpostati.
+<details open>
+<summary>Come avviene la sostituzione</summary>
+
+> Lo strumento salta le cache, consolida il database dei cookie nel percorso che Brave Origin legge davvero e ricifra cookie, password e dati dei moduli.
+>
+> - **Profilo esistente**: la sostituzione è atomica (Brave non vede mai un profilo a metà) e l'originale resta recuperabile dal backup.
+> - **Nuovo profilo**: non sovrascrive nulla. Copia il profilo in una cartella nuova e lo registra in `Local State`, di cui salva prima una copia (`Local State.bak-<data>`).
+>
+> La chiave di cifratura e il free-tier stanno fuori dal profilo e non si toccano. Finestre e schede tornano perché riprendere la sessione («Continua da dove avevi interrotto») è il comportamento predefinito di Brave.
+
+</details>
+
+<details open>
+<summary>Quale portachiavi viene usato</summary>
+
+> La chiave di Brave Origin viene cercata sia in KWallet sia nel Secret Service (KeePassXC: sblocca il database e consenti l'accesso quando lo chiede) e provata sui dati che Brave Origin ha già. Se i due portachiavi hanno chiavi diverse e non c'è modo di capire quale sia quella giusta, lo strumento si ferma: indicala con `BRAVE_KEYRING=kwallet` o `BRAVE_KEYRING=secretservice`.
+
+</details>
+
+<details open>
+<summary>Senza grafica, o per automatizzare</summary>
+
+> Con `BRAVE_SRC` impostata, o fuori da una sessione grafica, lo strumento resta a riga di comando e legge la chiave da file:
+>
+> ```bash
+> BRAVE_SRC="/run/media/<utente>/<disco>/Users/<nome>/AppData/Local/BraveSoftware/Brave-Browser/User Data" \
+> BRAVE_KEY="$HOME/brave_appbound_key.hex" \
+> BRAVE_DPAPI_KEY="$HOME/brave_dpapi_key.hex" \
+> python3 scripts/05-base-software--brave-migrate.py
+> ```
+>
+> | Variabile | Significato |
+> |---|---|
+> | `BRAVE_SRC` | La cartella `User Data` di Windows o direttamente il profilo |
+> | `BRAVE_KEY` | Il file della chiave App-Bound, per i segreti v20 (il caso normale) |
+> | `BRAVE_DPAPI_KEY` | Solo se restano segreti v10 |
+> | `BRAVE_PROFILE` | Default `Default` |
+> | `BRAVE_DEST` | Default `~/.config/BraveSoftware/Brave-Origin` |
+> | `BRAVE_KEYRING` | Quale portachiavi usare, se non lo capisce da solo |
+>
+> Con `--list` stampa solo ciò che troverebbe (profili Windows, destinazioni e abbinamenti), senza migrare nulla.
+
+</details>
+
+<details open>
+<summary>Tenere impacket fuori dal sistema, in un venv</summary>
+
+> I due pacchetti per ricavare la chiave dal disco possono stare in un venv dedicato, così impacket non entra nel sistema base:
+>
+> ```bash
+> python3 -m venv --system-site-packages ~/.venv-bravemig
+> ~/.venv-bravemig/bin/pip install impacket pycryptodomex
+> ```
+>
+> Lo strumento gira identico lanciandolo col `python` del venv.
+
+</details>
+
+<details open>
+<summary><b>Problema:</b> se lo script dice che il submodule non è inizializzato</summary>
+
+> Il migratore è un progetto a sé, incluso nella guida come **submodule**. Se hai clonato la guida senza `--recurse-submodules` ([§2.1](#s2-1), passo 3), inizializzalo con `git submodule update --init vendor/brave-win2linux`.
+
+</details>
+
+<sub>*[ritorna ad inizio sezione](#s5-1-2-dettagli)*</sub>
+
+</dd></dl>
+</details>
 
 Script: [`scripts/05-base-software--brave-migrate.py`](scripts/05-base-software--brave-migrate.py) (launcher sottile). Il migratore è un progetto a sé — [brave-win2linux](https://github.com/davidedg/brave-win2linux), incluso come submodule in [`vendor/brave-win2linux/`](vendor/brave-win2linux/); lato Windows in [`vendor/brave-win2linux/windows/`](vendor/brave-win2linux/windows/)
 
